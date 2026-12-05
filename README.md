@@ -232,6 +232,8 @@ PYTHONPATH=. python tests/test_core.py
 
 ## Citation
 
+If you find ForceEdit useful in your research, code, or applications, please cite our paper:
+
 ```bibtex
 @misc{lee2026forceedit,
   title   = {ForceEdit: Decoupling Bias and State for Stable Multi-Turn Image Editing},
@@ -243,4 +245,4 @@ PYTHONPATH=. python tests/test_core.py
 
 ## License
 
-Released under the [Apache-2.0 License](LICENSE). Base editing backbones (`FLUX.2-klein`, `Qwen-Image-Edit-2511`, `SenseNova-U1.5`) remain subject to their respective model licenses.
+This repository is released under the [Apache-2.0 License](LICENSE). **If you use our code, method, or pretrained weights in your research or derivative works, please cite our paper above.** Base editing backbones (`FLUX.2-klein`, `Qwen-Image-Edit-2511`, `SenseNova-U1.5`) remain subject to their respective model licenses.

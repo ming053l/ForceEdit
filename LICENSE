@@ -68,3 +68,11 @@
       this License or out of the use or inability to use the Work.
 
    Copyright 2026 ForceEdit Authors.
+
+   Academic Citation Request:
+   If you use this code, method, or pretrained weights in your research or
+   derivative works, please cite our paper:
+
+   Chia-Ming Lee, Ming-Ching Chang, Xin Li, Yu-Lun Liu, and Chih-Chung Hsu,
+   "ForceEdit: Decoupling Bias and State for Stable Multi-Turn Image Editing," 2026.
+   https://github.com/ming053l/ForceEdit
