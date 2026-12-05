@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "forceedit"
 version = "1.0.0"
-description = "ForceEdit: Debiased Self-Forcing and Progressive Anchoring for Multi-Turn Image Editing"
+description = "ForceEdit: Decoupling Bias and State for Stable Multi-Turn Image Editing"
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.10"

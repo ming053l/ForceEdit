@@ -1,6 +1,6 @@
 <div align="center">
 
-# ForceEdit: Debiased Self-Forcing and Progressive Anchoring for Multi-Turn Image Editing
+# ForceEdit: Decoupling Bias and State for Stable Multi-Turn Image Editing
 
 **Chia-Ming Lee<sup>1,2</sup> &nbsp;&middot;&nbsp; Ming-Ching Chang<sup>1</sup> &nbsp;&middot;&nbsp; Xin Li<sup>1</sup> &nbsp;&middot;&nbsp; Yu-Lun Liu<sup>2</sup> &nbsp;&middot;&nbsp; Chih-Chung Hsu<sup>2</sup>**
 
@@ -239,7 +239,7 @@ If you find ForceEdit useful in your research, please consider citing:
 
 ```bibtex
 @article{lee2026forceedit,
-  title={ForceEdit: Debiased Self-Forcing and Progressive Anchoring for Multi-Turn Image Editing},
+  title={ForceEdit: Decoupling Bias and State for Stable Multi-Turn Image Editing},
   author={Lee, Chia-Ming and Chang, Ming-Ching and Li, Xin and Liu, Yu-Lun and Hsu, Chih-Chung},
   year={2026}
 }

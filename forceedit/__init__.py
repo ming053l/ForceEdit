@@ -1,4 +1,4 @@
-"""ForceEdit: Debiased Self-Forcing and Progressive Anchoring for Multi-Turn Image Editing."""
+"""ForceEdit: Decoupling Bias and State for Stable Multi-Turn Image Editing."""
 from __future__ import annotations
 
 from .config import DSFConfig, PABConfig
