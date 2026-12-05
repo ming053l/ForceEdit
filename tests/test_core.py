@@ -1,8 +1,9 @@
-"""Unit tests for core ForceEdit DSF debiasing, PAB anchoring, and evaluation metrics."""
+"""Unit tests for core ForceEdit DSF debiasing, PAB anchoring, operator equivalence, and metrics."""
 from __future__ import annotations
 
 import random
 
+import cv2
 import numpy as np
 from PIL import Image
 import torch
@@ -12,11 +13,15 @@ from forceedit import (
     ProgressiveAnchorCanvas,
     blend_dual_encoder_rgb,
     compute_dmd_target,
+    compute_lab_pab_tensor,
+    compute_otsu_background_mask,
     debias_teacher_prediction,
     detect_latent_edit_mask,
+    detect_latent_edit_mask_tensor,
     sample_exit_step,
     update_dual_encoder_anchors,
 )
+from forceedit.image_ops import quantize_tensor_u8, rgb_tensor_to_lab, rgb_to_lab
 from forceedit.metrics import delta_e_lab, psnr
 
 
@@ -42,6 +47,33 @@ def test_debias_recovers_uniform_rgb_bias_vae_free():
     assert (x0_deb[:, 6:, :] - z0[:, 6:, :]).abs().max().item() < 1e-4
 
 
+def test_affine_debias_recovers_shift_and_contrast_scaling():
+    torch.manual_seed(7)
+    z0 = torch.randn(2, 128, 16)
+    bias = torch.randn(2, 1, 16) * 0.4
+    gain = 1.35  # 2nd-order contrast/saturation inflation
+    x0_teacher = gain * z0 + bias
+    x0_teacher[:, :16, :] += 6.0  # local edit
+    x0_deb, _ = debias_teacher_prediction(x0_teacher, z0, adaptive_otsu=True, affine_strength=1.0)
+    err = (x0_deb[:, 16:, :] - z0[:, 16:, :]).abs().max().item()
+    assert err < 1e-3, f"Expected exact affine recovery, got max err {err}"
+
+
+def test_vectorized_otsu_matches_reference_and_handles_large_edits():
+    torch.manual_seed(2)
+    # Row 0: localized edit (20% edited); Row 1: large edit (65% edited); Row 2: uniform zero diff
+    d = torch.zeros(3, 256)
+    d[0, :50] = 10.0 + torch.rand(50)
+    d[0, 50:] = 0.01 + 0.005 * torch.rand(206)
+    d[1, :166] = 10.0 + torch.rand(166)
+    d[1, 166:] = 0.01 + 0.005 * torch.rand(90)
+    mask = compute_otsu_background_mask(d)
+    assert mask.shape == (3, 256, 1)
+    assert mask[0, 50:].mean().item() > 0.90 and mask[0, :50].mean().item() < 0.05
+    assert mask[1, 166:].mean().item() > 0.90 and mask[1, :166].mean().item() < 0.05
+    assert mask[2].mean().item() == 1.0
+
+
 def test_dmd_target_and_exit_step():
     rng = random.Random(42)
     steps_4 = {sample_exit_step(4, weighted=True, rng=rng) for _ in range(200)}
@@ -55,6 +87,21 @@ def test_dmd_target_and_exit_step():
     target, grad_abs = compute_dmd_target(xhat, x0_t, x0_a)
     assert abs(grad_abs - 1.0) < 1e-5
     assert torch.allclose(target, torch.ones_like(xhat), atol=1e-5)
+
+
+def test_rgb_tensor_to_lab_matches_opencv():
+    rng = np.random.default_rng(123)
+    rgb_u8 = rng.integers(0, 256, size=(64, 64, 3), dtype=np.uint8)
+    lab_cv = rgb_to_lab(rgb_u8)
+    rgb_t = torch.from_numpy(rgb_u8.astype(np.float32) / 127.5 - 1.0).permute(2, 0, 1).unsqueeze(0)
+    lab_t = rgb_tensor_to_lab(rgb_t, value_range="-1_1")[0].permute(1, 2, 0).numpy()
+    # cv2 uint8 Lab quantizes L/a/b to ~0.5 units; float32 tensor Lab agrees within ~0.6 mean deltaE
+    mean_de = float(np.sqrt(np.sum((lab_cv - lab_t) ** 2, axis=-1)).mean())
+    assert mean_de < 0.75, f"Tensor Lab diverged from OpenCV Lab: mean_de={mean_de}"
+
+    # Bit-exact 8-bit quantization roundtrip
+    q = quantize_tensor_u8(rgb_t)
+    assert (q - rgb_t).abs().max().item() < 1e-6
 
 
 def test_pab_local_commit_and_global_reset():
@@ -77,9 +124,46 @@ def test_pab_local_commit_and_global_reset():
     assert reset_global and canvas.reset_turns == [2]
     assert torch.allclose(canvas.z_anchor, z_cur * 2.0)
 
-    # Zero-decode latent detector on unchanged latents yields zero mask
-    mask_lat, is_rst, _ = detect_latent_edit_mask(torch.zeros(1, 16, 8), torch.zeros(1, 16, 8), 4, 4)
-    assert not is_rst and mask_lat.sum().item() == 0.0
+    # Pure-tensor Lab PAB path matches local commit + global reset
+    t0 = torch.full((1, 3, 64, 64), (120.0 / 127.5) - 1.0)
+    t1 = t0.clone()
+    t1[:, 0, 10:26, 10:26] = (240.0 / 127.5) - 1.0
+    t1[:, 1:, 10:26, 10:26] = (40.0 / 127.5) - 1.0
+    t_glob = torch.full((1, 3, 64, 64), (220.0 / 127.5) - 1.0)
+
+    canvas_t = ProgressiveAnchorCanvas(
+        torch.zeros(1, 16, 8), 64, 64, 4, 4, config=PABConfig(detector="lab"), init_tensor=t0
+    )
+    assert not canvas_t.commit_turn(1, torch.zeros(1, 16, 8), z_cur, cur_tensor=t1)
+    assert 0.0 < canvas_t.z_anchor.mean().item() < 0.9
+    assert canvas_t.commit_turn(2, z_cur, z_cur * 2.0, cur_tensor=t_glob)
+    assert torch.allclose(canvas_t.z_anchor, z_cur * 2.0)
+
+
+def test_pure_tensor_latent_detector_zero_sync_and_isolated_speck_pruning():
+    # Unchanged latents -> zero mask
+    mask_zero, is_rst, _ = detect_latent_edit_mask(torch.zeros(1, 64, 8), torch.zeros(1, 64, 8), 8, 8)
+    assert not is_rst and mask_zero.sum().item() == 0.0
+
+    # Isolated 1-token speck should be pruned by exact 3x3 min_tokens=2 filter; 2x2 patch preserved
+    z0 = torch.zeros(1, 64, 16)
+    z1 = z0.clone()
+    # Isolated speck at (1, 1) -> idx 9 (use_edge=False for exact single-token isolation check)
+    z1[0, 1 * 8 + 1, :] = 3.0
+    # 2x2 edited patch at (5..6, 5..6)
+    for r in (5, 6):
+        for c in (5, 6):
+            z1[0, r * 8 + c, :] = 3.0
+    alpha, rst_t, _ = detect_latent_edit_mask_tensor(z0, z1, 8, 8, use_edge=False, min_tokens=2)
+    assert not bool(rst_t.item())
+    a2d = alpha.view(8, 8)
+    assert a2d[1, 1].item() == 0.0, "Isolated single-token speck should be pruned"
+    assert a2d[5:7, 5:7].mean().item() > 0.85, "2x2 local edit patch should commit"
+
+    # Soft confidence mask stays continuous in (0, 1)
+    alpha_soft, rst_soft, _ = detect_latent_edit_mask_tensor(z0, z1, 8, 8, soft_mask=True, soft_temp=0.1)
+    assert not bool(rst_soft.item())
+    assert 0.0 < alpha_soft.min().item() < alpha_soft.max().item() <= 1.0
 
 
 def test_dual_encoder_anchor_and_metrics():
@@ -99,7 +183,11 @@ def test_dual_encoder_anchor_and_metrics():
 if __name__ == "__main__":
     test_debias_recovers_exact_uniform_bias_latent()
     test_debias_recovers_uniform_rgb_bias_vae_free()
+    test_affine_debias_recovers_shift_and_contrast_scaling()
+    test_vectorized_otsu_matches_reference_and_handles_large_edits()
     test_dmd_target_and_exit_step()
+    test_rgb_tensor_to_lab_matches_opencv()
     test_pab_local_commit_and_global_reset()
+    test_pure_tensor_latent_detector_zero_sync_and_isolated_speck_pruning()
     test_dual_encoder_anchor_and_metrics()
     print("ALL CORE TESTS PASSED!")

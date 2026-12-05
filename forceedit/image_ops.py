@@ -18,15 +18,53 @@ def pil_to_rgb_u8(image: Image.Image) -> np.ndarray:
 
 def rgb_to_lab(rgb_u8: np.ndarray) -> np.ndarray:
     """Convert `(H, W, 3)` uint8 RGB to float32 CIE Lab (`L` in [0, 100], `a/b` in [-128, 127])."""
-    lab_u8 = cv2.cvtColor(rgb_u8, cv2.COLOR_RGB2LAB).astype(np.float32)
-    return np.stack(
-        [
-            lab_u8[..., 0] * (100.0 / 255.0),
-            lab_u8[..., 1] - 128.0,
-            lab_u8[..., 2] - 128.0,
-        ],
-        axis=-1,
-    )
+    # In-place scaling avoids extra HxWx3 copies from np.stack.
+    lab = cv2.cvtColor(rgb_u8, cv2.COLOR_RGB2LAB).astype(np.float32)
+    lab[..., 0] *= np.float32(100.0 / 255.0)
+    lab[..., 1:] -= np.float32(128.0)
+    return lab
+
+
+def rgb_tensor_to_lab(rgb: torch.Tensor, value_range: str = "-1_1") -> torch.Tensor:
+    """Pure-PyTorch vectorized D65 sRGB -> CIE L*a*b* on `(B, 3, H, W)` tensors (zero CPU sync).
+
+    Args:
+        rgb: Float tensor of shape `(B, 3, H, W)`.
+        value_range: `"-1_1"` for tensors in `[-1, 1]` (VAE outputs) or `"0_1"` for `[0, 1]`.
+
+    Returns:
+        Float32 CIE Lab tensor of shape `(B, 3, H, W)` with `L* in [0, 100]` and `a*, b* in [-128, 127]`.
+    """
+    x = rgb.float()
+    if value_range == "-1_1":
+        x = (x + 1.0) * 0.5
+    x = x.clamp(0.0, 1.0)
+
+    # Exact sRGB inverse companding (IEC 61966-2-1)
+    lin = torch.where(x <= 0.04045, x / 12.92, ((x + 0.055) / 1.055).clamp(min=0.0).pow(2.4))
+
+    r, g, b = lin[:, 0], lin[:, 1], lin[:, 2]
+    # D65 sRGB -> CIE XYZ normalized by reference white (Xn=0.95047, Yn=1.0, Zn=1.08883)
+    x_n = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) * (1.0 / 0.95047)
+    y_n = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b
+    z_n = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) * (1.0 / 1.08883)
+
+    eps = 216.0 / 24389.0  # (6/29)^3 = 0.00885645...
+    kappa = 24389.0 / 27.0  # (29/3)^3
+
+    def _f(t: torch.Tensor) -> torch.Tensor:
+        return torch.where(t > eps, t.clamp(min=eps).pow(1.0 / 3.0), (kappa * t + 16.0) / 116.0)
+
+    fx, fy, fz = _f(x_n), _f(y_n), _f(z_n)
+    l_star = 116.0 * fy - 16.0
+    a_star = 500.0 * (fx - fy)
+    b_star = 200.0 * (fy - fz)
+    return torch.stack((l_star, a_star, b_star), dim=1)
+
+
+def quantize_tensor_u8(tensor: torch.Tensor) -> torch.Tensor:
+    """Bit-exact 8-bit PNG quantization in `[-1, 1]` directly on tensor device (zero CPU bounce)."""
+    return (((tensor.float().clamp(-1.0, 1.0) + 1.0) * 127.5).round().clamp(0.0, 255.0) / 127.5) - 1.0
 
 
 def pil_to_tensor(

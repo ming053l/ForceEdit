@@ -12,8 +12,10 @@ from .flux2 import Flux2KleinBackend, export_diffusers_lora, load_forceedit_lora
 from .pab import (
     ProgressiveAnchorCanvas,
     blend_dual_encoder_rgb,
+    compute_lab_pab_tensor,
     detect_lab_edit_mask,
     detect_latent_edit_mask,
+    detect_latent_edit_mask_tensor,
     should_reset_global_anchor,
     update_dual_encoder_anchors,
 )
@@ -29,10 +31,12 @@ __all__ = [
     "ProgressiveAnchorCanvas",
     "blend_dual_encoder_rgb",
     "compute_dmd_target",
+    "compute_lab_pab_tensor",
     "compute_otsu_background_mask",
     "debias_teacher_prediction",
     "detect_lab_edit_mask",
     "detect_latent_edit_mask",
+    "detect_latent_edit_mask_tensor",
     "export_diffusers_lora",
     "load_forceedit_lora",
     "sample_exit_step",

@@ -20,12 +20,16 @@ class PABConfig:
     global_area_thresh: float = 0.55
     global_med_de_thresh: float = 14.0
     pixel_roundtrip: bool = True
+    soft_mask: bool = False  # Continuous sigmoid confidence update (opt-in)
+    soft_temp: float = 0.08  # Sigmoid temperature for soft_mask in latent/Lab space
 
     def __post_init__(self) -> None:
         if self.detector not in ("lab", "latent"):
             raise ValueError(f"Unsupported detector '{self.detector}'; expected 'lab' or 'latent'.")
         if not 0.0 <= self.lambda_anchor <= 1.0:
             raise ValueError(f"lambda_anchor must be in [0, 1], got {self.lambda_anchor}.")
+        if self.soft_temp <= 0.0:
+            raise ValueError(f"soft_temp must be positive, got {self.soft_temp}.")
 
 
 @dataclass
@@ -44,6 +48,8 @@ class DSFConfig:
     p_pixel_rt: float = 0.50
     identity_weight: float = 0.25
     adaptive_otsu: bool = True
+    affine_debias_strength: float = 0.0  # 0.0 = 1st-order DC debias; >0 adds 2nd-order std matching
+    keep_noise_std: float = 0.0  # >0 enables contractive Jacobian-Frobenius keep regularization
     weighted_exit: bool = True
     save_every_student: int = 25
     seed: int = 42

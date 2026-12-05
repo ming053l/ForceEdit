@@ -9,7 +9,7 @@ import torch
 
 from .config import PABConfig
 from .flux2 import Flux2KleinBackend
-from .image_ops import pil_to_tensor, tensor_to_pil
+from .image_ops import pil_to_tensor, quantize_tensor_u8, tensor_to_pil
 from .pab import ProgressiveAnchorCanvas
 
 
@@ -59,6 +59,7 @@ class ForceEditSession:
             h_lat=self.h_lat,
             w_lat=self.w_lat,
             config=self.cfg,
+            init_tensor=img0,
         )
 
     @property
@@ -114,16 +115,19 @@ class ForceEditSession:
             num_steps=int(num_inference_steps),
             seed=int(seed),
         )
-        out_pil = tensor_to_pil(self.backend.decode_packed(out_packed, self.latent_ids, self.h_lat, self.w_lat))
+        out_tensor = self.backend.decode_packed(out_packed, self.latent_ids, self.h_lat, self.w_lat)
 
+        # Bit-exact 8-bit quantization directly on GPU avoids CPU PIL->numpy->GPU bounce
+        out_q = quantize_tensor_u8(out_tensor)
         if self.cfg.pixel_roundtrip:
-            nxt = pil_to_tensor(out_pil, self.width, self.height, self.backend.device, self.backend.vae.dtype)
-            next_grid, next_packed, _, _, _, _ = self.backend.encode_image(nxt)
+            next_grid, next_packed, _, _, _, _ = self.backend.encode_image(out_q.to(self.backend.vae.dtype))
         else:
             next_packed = out_packed
             next_grid = self.backend.pipe._unpack_latents_with_ids(
                 out_packed.to(self.backend.vae.dtype), self.latent_ids, self.h_lat, self.w_lat
             )
+
+        out_pil = tensor_to_pil(out_q)
 
         self.canvas.commit_turn(
             turn_num=self.turn_idx + 1,
@@ -132,6 +136,7 @@ class ForceEditSession:
             prev_pil=self.cur_pil,
             cur_pil=out_pil,
             external_edit_mask=external_edit_mask,
+            cur_tensor=out_q,
         )
 
         self.cur_grid = next_grid
