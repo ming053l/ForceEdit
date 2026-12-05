@@ -21,7 +21,11 @@ class PABConfig:
     global_med_de_thresh: float = 14.0
     pixel_roundtrip: bool = True
     soft_mask: bool = False  # Continuous sigmoid confidence update (opt-in)
-    soft_temp: float = 0.08  # Sigmoid temperature for soft_mask in latent/Lab space
+    soft_temp: float = 0.08  # Sigmoid temperature for soft_mask
+    adaptive_lambda: bool = False  # Spatially-varying age/confidence-weighted blending (opt-in)
+    lambda_min: float = 0.70  # Blending weight on freshly edited tokens when adaptive_lambda=True
+    lambda_max: float = 0.96  # Blending weight on long-static background when adaptive_lambda=True
+    age_decay: float = 0.50  # Per-turn confidence recovery rate toward lambda_max
 
     def __post_init__(self) -> None:
         if self.detector not in ("lab", "latent"):
@@ -30,6 +34,10 @@ class PABConfig:
             raise ValueError(f"lambda_anchor must be in [0, 1], got {self.lambda_anchor}.")
         if self.soft_temp <= 0.0:
             raise ValueError(f"soft_temp must be positive, got {self.soft_temp}.")
+        if not (0.0 <= self.lambda_min <= self.lambda_max <= 1.0):
+            raise ValueError(
+                f"Expected 0 <= lambda_min <= lambda_max <= 1, got ({self.lambda_min}, {self.lambda_max})."
+            )
 
 
 @dataclass
@@ -50,6 +58,8 @@ class DSFConfig:
     adaptive_otsu: bool = True
     affine_debias_strength: float = 0.0  # 0.0 = 1st-order DC debias; >0 adds 2nd-order std matching
     keep_noise_std: float = 0.0  # >0 enables contractive Jacobian-Frobenius keep regularization
+    batch_cfg: bool = True  # Single batched [cond, uncond] teacher forward pass
+    rollout_reuse_steps: int = 1  # >1 reuses frozen-student rollouts across consecutive aux steps
     weighted_exit: bool = True
     save_every_student: int = 25
     seed: int = 42

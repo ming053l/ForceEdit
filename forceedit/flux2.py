@@ -13,7 +13,8 @@ from diffusers.pipelines.flux2.pipeline_flux2_klein import compute_empirical_mu
 from peft import LoraConfig, get_peft_model_state_dict
 from safetensors.torch import save_file as save_safetensors
 
-from .image_ops import pil_to_tensor, tensor_to_pil
+from .image_ops import pil_to_tensor, quantize_tensor_u8, tensor_to_pil
+from .solvers import integrate_rectified_flow
 
 DEFAULT_STUDENT_MODELS = {
     "4b": "black-forest-labs/FLUX.2-klein-4B",
@@ -95,6 +96,8 @@ class Flux2KleinBackend:
 
         self.base_transformer: Optional[Flux2Transformer2DModel] = None
         self._prompt_cache: Dict[str, Tuple[torch.Tensor, torch.Tensor]] = {}
+        self._sigma_cache: Dict[Tuple[int, int], torch.Tensor] = {}
+        self.last_steps_run: int = 0
         self._te_on_gpu = (
             pipe.text_encoder is not None
             and next(pipe.text_encoder.parameters()).device.type == self.device.type
@@ -235,10 +238,16 @@ class Flux2KleinBackend:
         return repacked
 
     def get_sigmas(self, image_seq_len: int, num_steps: int = 4) -> torch.Tensor:
+        key = (int(image_seq_len), int(num_steps))
+        cached = self._sigma_cache.get(key)
+        if cached is not None and cached.device == self.device:
+            return cached
         sigmas_np = np.linspace(1.0, 1.0 / num_steps, num_steps)
         mu = compute_empirical_mu(image_seq_len=image_seq_len, num_steps=num_steps)
         self.pipe.scheduler.set_timesteps(sigmas=sigmas_np, mu=mu, device=self.device)
-        return self.pipe.scheduler.sigmas.to(device=self.device, dtype=torch.float32)
+        sigmas = self.pipe.scheduler.sigmas.to(device=self.device, dtype=torch.float32)
+        self._sigma_cache[key] = sigmas
+        return sigmas
 
     def predict_velocity(
         self,
@@ -250,16 +259,17 @@ class Flux2KleinBackend:
         cond_ids: torch.Tensor,
         pe: torch.Tensor,
         ti: torch.Tensor,
+        img_ids: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         hs = torch.cat([x_packed, cond_packed], dim=1).to(self.dtype)
-        img_ids = torch.cat([latent_ids, cond_ids], dim=1)
+        ids = img_ids if img_ids is not None else torch.cat([latent_ids, cond_ids], dim=1)
         out = transformer(
             hidden_states=hs,
             timestep=sigma.to(self.dtype),
             guidance=None,
             encoder_hidden_states=pe.to(self.dtype),
             txt_ids=ti,
-            img_ids=img_ids,
+            img_ids=ids,
             return_dict=False,
         )[0]
         return out[:, : x_packed.shape[1]]
@@ -291,19 +301,41 @@ class Flux2KleinBackend:
         ti: torch.Tensor,
         num_steps: int = 4,
         seed: int = 42,
+        solver: str = "euler",
+        early_stop_tol: float = 0.0,
+        min_steps: int = 2,
+        img_ids: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         bsz, n_tgt, _ = latent_ids.shape
         ch = cond_packed.shape[2]
         sigmas = self.get_sigmas(image_seq_len=n_tgt, num_steps=num_steps)
+        ids = img_ids if img_ids is not None else torch.cat([latent_ids, cond_ids], dim=1)
         gen = torch.Generator(device=self.device).manual_seed(int(seed))
-        x = torch.randn((bsz, n_tgt, ch), device=self.device, dtype=torch.float32, generator=gen)
-        for k in range(num_steps):
-            s_cur, s_nxt = sigmas[k], sigmas[k + 1]
-            v = self.predict_velocity(
-                self.student, x.to(self.dtype), latent_ids, s_cur.expand(bsz), cond_packed, cond_ids, pe, ti
+        x0 = torch.randn((bsz, n_tgt, ch), device=self.device, dtype=torch.float32, generator=gen)
+
+        def _vel(x_k: torch.Tensor, s_k: torch.Tensor) -> torch.Tensor:
+            return self.predict_velocity(
+                self.student,
+                x_k.to(self.dtype),
+                latent_ids,
+                s_k.expand(bsz),
+                cond_packed,
+                cond_ids,
+                pe,
+                ti,
+                img_ids=ids,
             )
-            x = x + (s_nxt - s_cur) * v.float()
-        return x.to(self.dtype)
+
+        x_out, steps_run = integrate_rectified_flow(
+            velocity_fn=_vel,
+            x0=x0,
+            sigmas=sigmas,
+            solver=solver,
+            early_stop_tol=early_stop_tol,
+            min_steps=min_steps,
+        )
+        self.last_steps_run = steps_run
+        return x_out.to(self.dtype)
 
     @torch.no_grad()
     def run_chain(
@@ -319,18 +351,20 @@ class Flux2KleinBackend:
         """Run a multi-turn chain without PAB anchoring (vanilla or DSF-only)."""
         img0 = pil_to_tensor(source_pil, width, height, self.device, self.vae.dtype)
         _, cur_packed, latent_ids, cond_ids, h_lat, w_lat = self.encode_image(img0)
+        img_ids = torch.cat([latent_ids, cond_ids], dim=1)
         frames = [tensor_to_pil(img0)]
         for idx, inst in enumerate(instructions):
             pe, ti = self.get_prompt_embeds(inst)
             out_packed = self.sample_euler(
-                cur_packed, latent_ids, cond_ids, pe, ti, num_steps=num_steps, seed=seed + idx * 1009
+                cur_packed, latent_ids, cond_ids, pe, ti, num_steps=num_steps, seed=seed + idx * 1009, img_ids=img_ids
             )
-            out_pil = tensor_to_pil(self.decode_packed(out_packed, latent_ids, h_lat, w_lat))
+            out_tensor = self.decode_packed(out_packed, latent_ids, h_lat, w_lat)
+            out_q = quantize_tensor_u8(out_tensor)
+            out_pil = tensor_to_pil(out_q)
             frames.append(out_pil)
             if idx + 1 < len(instructions):
                 if pixel_roundtrip:
-                    nxt = pil_to_tensor(out_pil, width, height, self.device, self.vae.dtype)
-                    _, cur_packed, _, _, _, _ = self.encode_image(nxt)
+                    _, cur_packed, _, _, _, _ = self.encode_image(out_q.to(self.vae.dtype))
                 else:
                     cur_packed = out_packed
         return frames

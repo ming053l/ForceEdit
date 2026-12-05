@@ -18,6 +18,7 @@ from forceedit import (
     debias_teacher_prediction,
     detect_latent_edit_mask,
     detect_latent_edit_mask_tensor,
+    integrate_rectified_flow,
     sample_exit_step,
     update_dual_encoder_anchors,
 )
@@ -180,6 +181,69 @@ def test_dual_encoder_anchor_and_metrics():
     assert delta_e_lab(np.full((8, 8, 3), 100, dtype=np.uint8), np.full((8, 8, 3), 100, dtype=np.uint8)) == 0.0
 
 
+def test_ab2_solver_and_curvature_early_stopping():
+    # Exact curved quadratic trajectory x(s) = a + b*s + c*s^2 -> v(s) = b + 2*c*s
+    # Non-uniform rectified-flow sigma schedule
+    sigmas = torch.tensor([1.0, 0.72, 0.41, 0.16, 0.0], dtype=torch.float32)
+    a = torch.tensor([[1.5, -0.8, 0.4]])
+    b = torch.tensor([[-0.6, 1.1, -0.3]])
+    c = torch.tensor([[0.9, -0.7, 0.5]])
+    x0 = a + b * sigmas[0] + c * (sigmas[0] ** 2)
+
+    def vel_quad(_x, s):
+        return b + 2.0 * c * s
+
+    x_euler, n_e = integrate_rectified_flow(vel_quad, x0, sigmas, solver="euler")
+    x_ab2, n_a = integrate_rectified_flow(vel_quad, x0, sigmas, solver="ab2")
+    err_euler = (x_euler - a).abs().max().item()
+    err_ab2 = (x_ab2 - a).abs().max().item()
+    # Step 0 is Euler (introduces single-step O(h0^2) error), steps 1..3 are exact quadratic AB2 -> far lower error
+    assert n_e == 4 and n_a == 4
+    assert err_ab2 < err_euler * 0.45, f"Expected AB2 ({err_ab2:.4f}) << Euler ({err_euler:.4f})"
+
+    # Exact linear rectified-flow trajectory (converged x0_hat at step 0) triggers early stopping at min_steps=2
+    x_target = torch.tensor([[2.0, -1.0, 0.5]])
+    noise = torch.tensor([[-0.5, 1.2, 0.8]])
+    v_const = noise - x_target
+
+    def vel_const(_x, _s):
+        return v_const
+
+    x_early, steps_early = integrate_rectified_flow(
+        vel_const, noise, sigmas, solver="euler", early_stop_tol=1e-3, min_steps=2
+    )
+    assert steps_early == 2, f"Expected early stop at step 2, ran {steps_early}"
+    assert (x_early - x_target).abs().max().item() < 1e-5
+
+
+def test_adaptive_lambda_spatially_varying_blending():
+    z0 = torch.zeros(1, 64, 8)
+    cfg = PABConfig(detector="latent", adaptive_lambda=True, lambda_min=0.70, lambda_max=0.96, age_decay=0.50)
+    canvas = ProgressiveAnchorCanvas(z0, 128, 128, 8, 8, config=cfg)
+
+    # Local edit on a 2x2 patch at (5..6, 5..6)
+    z1 = z0.clone()
+    for r in (5, 6):
+        for c in (5, 6):
+            z1[0, r * 8 + c, :] = 3.0
+    assert not canvas.commit_turn(1, z0, z1)
+
+    c2d = canvas.token_confidence.view(8, 8)
+    # Untouched corner remains at confidence 1.0 (lambda_max); edited patch drops near 0.0 (lambda_min)
+    assert c2d[0, 0].item() > 0.99
+    assert c2d[5:7, 5:7].mean().item() < 0.25
+
+    # Verify blend_conditioning applies higher weight on untouched background than freshly edited patch
+    z_probe = torch.full((1, 64, 8), 10.0)
+    blended = canvas.blend_conditioning(z_probe, turn_idx=1)
+    # At (0,0): z_anchor=0, lam=0.96 -> blended = 10*(1-0.96) = 0.40
+    assert abs(blended[0, 0, 0].item() - 0.40) < 1e-2
+
+    # Global reset restores uniform confidence = 1.0
+    assert canvas.commit_turn(2, z1, torch.full_like(z1, 5.0))
+    assert torch.allclose(canvas.token_confidence, torch.ones_like(canvas.token_confidence))
+
+
 if __name__ == "__main__":
     test_debias_recovers_exact_uniform_bias_latent()
     test_debias_recovers_uniform_rgb_bias_vae_free()
@@ -189,5 +253,7 @@ if __name__ == "__main__":
     test_rgb_tensor_to_lab_matches_opencv()
     test_pab_local_commit_and_global_reset()
     test_pure_tensor_latent_detector_zero_sync_and_isolated_speck_pruning()
+    test_ab2_solver_and_curvature_early_stopping()
+    test_adaptive_lambda_spatially_varying_blending()
     test_dual_encoder_anchor_and_metrics()
     print("ALL CORE TESTS PASSED!")

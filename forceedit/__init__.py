@@ -20,6 +20,7 @@ from .pab import (
     update_dual_encoder_anchors,
 )
 from .session import ForceEditSession
+from .solvers import integrate_rectified_flow
 
 __version__ = "1.0.0"
 
@@ -38,6 +39,7 @@ __all__ = [
     "detect_latent_edit_mask",
     "detect_latent_edit_mask_tensor",
     "export_diffusers_lora",
+    "integrate_rectified_flow",
     "load_forceedit_lora",
     "sample_exit_step",
     "should_reset_global_anchor",

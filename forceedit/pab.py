@@ -510,11 +510,31 @@ class ProgressiveAnchorCanvas:
         self._prev_lab_tensor: Optional[torch.Tensor] = (
             rgb_tensor_to_lab(init_tensor, value_range="-1_1") if init_tensor is not None else None
         )
+        # Per-token anchor confidence in [0, 1] for spatially-varying adaptive_lambda blending
+        self.token_confidence: torch.Tensor = torch.ones(
+            (1, self.h_lat * self.w_lat, 1), device=z0_packed.device, dtype=torch.float32
+        )
+
+    def _update_confidence(self, alpha_lat: torch.Tensor, is_reset: bool) -> None:
+        """Update per-token age/confidence field after each turn (<0.01 ms)."""
+        if not self.cfg.adaptive_lambda:
+            return
+        if is_reset:
+            self.token_confidence.fill_(1.0)
+            return
+        c = self.token_confidence.to(device=alpha_lat.device)
+        # Untouched tokens relax toward 1.0 (lambda_max); freshly edited tokens drop toward 0.0 (lambda_min)
+        recovered = c + self.cfg.age_decay * (1.0 - c)
+        self.token_confidence = ((1.0 - alpha_lat.clamp(0.0, 1.0)) * recovered).clamp(0.0, 1.0)
 
     def blend_conditioning(self, z_prev: torch.Tensor, turn_idx: int) -> torch.Tensor:
         """Blend previous output and living anchor before denoising (zero extra tokens)."""
-        if turn_idx == 0 or self.cfg.lambda_anchor <= 0.0:
+        if turn_idx == 0 or (not self.cfg.adaptive_lambda and self.cfg.lambda_anchor <= 0.0):
             return z_prev
+        if self.cfg.adaptive_lambda:
+            c = self.token_confidence.to(device=z_prev.device, dtype=torch.float32)
+            lam = self.cfg.lambda_min + (self.cfg.lambda_max - self.cfg.lambda_min) * c
+            return torch.lerp(z_prev.float(), self.z_anchor.float(), lam).to(z_prev.dtype)
         return torch.lerp(z_prev.float(), self.z_anchor.float(), self.cfg.lambda_anchor).to(z_prev.dtype)
 
     def commit_turn(
@@ -544,6 +564,7 @@ class ProgressiveAnchorCanvas:
             # Branchless fused anchor update (when reset_t is True, alpha_lat is all 1s -> exact reset)
             self.z_anchor = torch.lerp(self.z_anchor.float(), z_cur.float(), alpha_lat).to(z_cur.dtype)
             is_reset = bool(reset_t.item())
+            self._update_confidence(alpha_lat, is_reset)
             if is_reset:
                 self.reset_turns.append(turn_num)
             return is_reset
@@ -569,6 +590,7 @@ class ProgressiveAnchorCanvas:
             self._prev_lab_tensor = cur_lab_t
             self.z_anchor = torch.lerp(self.z_anchor.float(), z_cur.float(), alpha_lat).to(z_cur.dtype)
             is_reset = bool(reset_t.item())
+            self._update_confidence(alpha_lat, is_reset)
             if is_reset:
                 self.reset_turns.append(turn_num)
             return is_reset
@@ -594,6 +616,7 @@ class ProgressiveAnchorCanvas:
         )
         if reset:
             self.z_anchor = z_cur.clone()
+            self._update_confidence(torch.ones_like(self.token_confidence), True)
             self.reset_turns.append(turn_num)
             return True
 
@@ -627,4 +650,5 @@ class ProgressiveAnchorCanvas:
             alpha_lat = torch.maximum(alpha_lat, ext_lat)
 
         self.z_anchor = torch.lerp(self.z_anchor.float(), z_cur.float(), alpha_lat).to(z_cur.dtype)
+        self._update_confidence(alpha_lat, False)
         return False
