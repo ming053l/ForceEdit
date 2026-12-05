@@ -77,7 +77,7 @@ class ForceEditSession:
         num_inference_steps: int = 4,
         seed: int = 42,
     ) -> Image.Image:
-        """Execute one anchored edit turn and update the single-write progressive canvas."""
+        """Execute one anchored edit turn and update the progressive anchor."""
         if prompt_embeds is None:
             if prompt is None:
                 raise ValueError("Provide either `prompt` or `prompt_embeds`.")

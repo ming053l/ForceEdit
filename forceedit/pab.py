@@ -1,9 +1,9 @@
-"""Progressive Anchor Blending (PAB): zero-extra-token single-write canvas anchoring.
+"""Progressive Anchor Blending (PAB): zero-extra-token progressive anchoring.
 
-Maintains a living anchor initialized to clean `z_0`:
+Maintains a progressive anchor initialized to clean `z_0`:
   1. Pre-denoiser conditioning blend (zero extra tokens):
          z_cond^(e) = (1 - lambda_anchor) * z_{e-1} + lambda_anchor * z_anchor^(e-1)
-  2. Single-write local commit after turn e (unless the global-edit reset gate fires):
+  2. Local anchor update after turn e (unless the global-edit reset gate fires):
          z_anchor^(e) = (1 - alpha_e) * z_anchor^(e-1) + alpha_e * z_e
   3. Global-edit reset gate:
          if area(DeltaE > 12.0) > 0.55 or median_shift > 14.0:  z_anchor^(e) <- z_e
@@ -215,7 +215,7 @@ def update_dual_encoder_anchors(
 
 
 class ProgressiveAnchorCanvas:
-    """Stateful single-write PAB anchor manager for packed-token rectified-flow editors."""
+    """Stateful progressive PAB anchor manager for packed-token rectified-flow editors."""
 
     def __init__(
         self,
