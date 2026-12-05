@@ -1,0 +1,29 @@
+[
+  {
+    "chain_id": "demo_living_room",
+    "sid": "demo_001",
+    "source_path": "path/to/source_image.png",
+    "turns": [
+      {
+        "instruction": "Add a small potted fern on the wooden side table.",
+        "compound": "Add a small potted fern on the wooden side table."
+      },
+      {
+        "instruction": "Keep the image as is.",
+        "compound": "Add a small potted fern on the wooden side table."
+      },
+      {
+        "instruction": "Change the throw pillow on the sofa to warm terracotta linen.",
+        "compound": "Add a small potted fern on the wooden side table and change the throw pillow on the sofa to warm terracotta linen."
+      },
+      {
+        "instruction": "Keep the image as is.",
+        "compound": "Add a small potted fern on the wooden side table and change the throw pillow on the sofa to warm terracotta linen."
+      },
+      {
+        "instruction": "Remove the coffee mug from the table.",
+        "compound": "Add a small potted fern on the wooden side table, change the throw pillow on the sofa to warm terracotta linen, and remove the coffee mug from the table."
+      }
+    ]
+  }
+]
