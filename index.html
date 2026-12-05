@@ -70,28 +70,19 @@ p{margin:0}
 .theme:hover{border-color:var(--accent);color:var(--ink)}
 .theme svg{width:18px;height:18px}
 
-/* hero */
-.hero{position:relative;overflow:hidden;background:var(--bg);border-bottom:1px solid var(--line);padding:0}
-.stage{position:absolute;top:0;right:0;bottom:0;width:62%;overflow:hidden;background:#0e1319;
-  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 14%);mask-image:linear-gradient(to right,transparent 0,#000 14%)}
-.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease}
-.stage video.on{opacity:1}
-.hcap{position:absolute;right:20px;bottom:76px;max-width:340px;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:12px;padding:11px 15px;box-shadow:var(--shadow);z-index:2}
-.hcap .k{font:600 11px/1.2 "JetBrains Mono",monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--accent-ink)}
-.hcap .t{margin-top:3px;font-weight:650;font-size:15px;color:var(--ink)}
-.hcap .d{margin-top:2px;font-size:12.5px;color:var(--muted);line-height:1.42}
-.hero-in{position:relative;z-index:2;max-width:1200px;margin:0 auto;padding:62px 24px 28px;min-height:600px;display:flex;flex-direction:column;justify-content:center}
-.hero-text{max-width:520px}
-.hero h1{display:flex;align-items:center;gap:14px;font-size:clamp(42px,5.2vw,68px);font-weight:800;letter-spacing:-.035em}
-.hero h1 .logo{width:56px;height:56px;flex:none}
-.tag{margin-top:10px;font-size:clamp(18px,2.1vw,22px);font-weight:600;color:var(--ink-2);line-height:1.32;text-wrap:balance}
-.authors{margin-top:16px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px;font-weight:500}
+/* hero: clean 2-column grid with zero text/image overlap */
+.hero{background:var(--bg);border-bottom:1px solid var(--line);padding:42px 0 34px}
+.hero-grid{max-width:1200px;margin:0 auto;padding:0 24px;display:grid;grid-template-columns:minmax(0,470px) minmax(0,1fr);gap:36px;align-items:center}
+.hero-text{min-width:0}
+.hero h1{display:flex;align-items:center;gap:14px;font-size:clamp(38px,4.2vw,58px);font-weight:800;letter-spacing:-.035em}
+.hero h1 .logo{width:50px;height:50px;flex:none}
+.tag{margin-top:10px;font-size:clamp(17px,1.8vw,20px);font-weight:600;color:var(--ink-2);line-height:1.32;text-wrap:balance}
+.authors{margin-top:14px;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14.5px;font-weight:500}
 .authors a{color:var(--ink);text-decoration:none}
 .authors a:hover{color:var(--accent-ink);text-decoration:underline}
-.affil{margin-top:5px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted)}
-.hero .lead{margin-top:18px;color:var(--ink-2);font-size:15.5px;line-height:1.65;max-width:500px;text-wrap:pretty}
-.hero-text .authors,.hero-text .affil,.hero-text .lead,.hero-text .stats,.hero-text .tag{text-shadow:0 0 16px var(--bg),0 0 6px var(--bg),0 0 2px var(--bg)}
-.cta{margin-top:22px;display:flex;flex-wrap:wrap;gap:10px}
+.affil{margin-top:5px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--muted)}
+.hero .lead{margin-top:16px;color:var(--ink-2);font-size:15px;line-height:1.62;text-wrap:pretty}
+.cta{margin-top:20px;display:flex;flex-wrap:wrap;gap:10px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;font:inherit;font-size:14.5px;font-weight:600;text-decoration:none;border-radius:10px;padding:10px 18px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;transition:border-color .15s,background .15s,transform .12s}
 .btn:hover{border-color:var(--accent)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
@@ -101,13 +92,21 @@ p{margin:0}
 .pill small{color:var(--muted);font-weight:450}
 .pill:hover{border-color:var(--accent)}
 .pill svg{width:15px;height:15px}
-.stats{margin-top:26px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;max-width:560px}
-.stats b{display:block;font-size:clamp(21px,2.2vw,26px);font-weight:750;letter-spacing:-.03em;line-height:1.1;color:var(--accent-ink)}
-.stats span{display:block;margin-top:4px;font-size:12px;line-height:1.35;color:var(--muted)}
-.hero-bar{position:relative;z-index:3;max-width:1200px;margin:0 auto;padding:0 24px 20px;display:flex;justify-content:flex-end;gap:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
-.hero-bar::-webkit-scrollbar{display:none}
-.hero-bar button{position:relative;overflow:hidden;flex:none;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 90%,transparent);backdrop-filter:blur(8px);color:var(--ink-2);border-radius:999px;padding:6px 13px}
-.hero-bar button[aria-pressed=true]{color:var(--ink);border-color:var(--accent)}
+.stats{margin-top:22px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.stats b{display:block;font-size:clamp(19px,2vw,24px);font-weight:750;letter-spacing:-.03em;line-height:1.1;color:var(--accent-ink)}
+.stats span{display:block;margin-top:4px;font-size:11.5px;line-height:1.35;color:var(--muted)}
+.hero-media{min-width:0;display:flex;flex-direction:column;gap:12px}
+.stage{position:relative;aspect-ratio:854/570;border-radius:16px;overflow:hidden;background:#0d121b;border:1px solid var(--line);box-shadow:var(--shadow)}
+.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s ease}
+.stage video.on{opacity:1}
+.hero-meta{display:flex;flex-direction:column;gap:10px}
+.hcap{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 15px}
+.hcap .k{font:600 11px/1.2 "JetBrains Mono",monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--accent-ink)}
+.hcap .t{margin-top:3px;font-weight:650;font-size:14.5px;color:var(--ink)}
+.hcap .d{margin-top:2px;font-size:13px;color:var(--muted);line-height:1.45}
+.hero-bar{display:flex;justify-content:flex-start;gap:7px;flex-wrap:wrap}
+.hero-bar button{position:relative;overflow:hidden;flex:none;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:6px 13px}
+.hero-bar button[aria-pressed=true]{color:var(--ink);border-color:var(--accent);background:var(--accent-soft)}
 .hero-bar button .p{position:absolute;left:0;bottom:0;height:2.5px;width:calc(var(--p,0)*100%);background:var(--accent)}
 .hero-bar .pause{padding:6px 11px}
 
@@ -216,11 +215,8 @@ pre{margin:0;overflow-x:auto;background:var(--surface-2);border:1px solid var(--
 .cite>pre{justify-self:stretch;min-width:0}
 footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
 
-@media (max-width:960px){
-  .stage{position:relative;width:100%;height:auto;aspect-ratio:3/2;-webkit-mask-image:linear-gradient(to bottom,#000 84%,transparent);mask-image:linear-gradient(to bottom,#000 84%,transparent)}
-  .hero{display:flex;flex-direction:column}
-  .hero .stage{order:0}.hero .hero-bar{order:1;justify-content:flex-start;padding:10px 16px 4px}.hero .hero-in{order:2;min-height:0;padding:30px 16px 12px}
-  .hcap{left:12px;right:auto;bottom:12px;max-width:calc(100% - 24px);padding:8px 12px}.hcap .d{display:none}
+@media (max-width:980px){
+  .hero-grid{grid-template-columns:1fr;gap:24px}
   .grid2,.cards{grid-template-columns:1fr}
   .quad4{grid-template-columns:repeat(2,minmax(0,1fr))}
   .nav ul{display:none}
@@ -265,18 +261,10 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 
 <main id="main">
 <header class="hero" id="top">
-  <div class="stage" id="stage" aria-label="Multi-turn image editing comparison videos">
-    <video id="heroVid" muted playsinline preload="auto"></video>
-    <div class="hcap">
-      <div class="k" id="capK">30-Turn Stress · FLUX.2-klein-4B</div>
-      <div class="t" id="capT">5 cumulative edits + 25 keep turns</div>
-      <div class="d" id="capD">Vanilla drifts into neon over-saturation under pixel-space re-encoding while ForceEdit stays crisp through Turn 30.</div>
-    </div>
-  </div>
-  <div class="hero-in">
+  <div class="hero-grid">
     <div class="hero-text">
       <h1>
-        <img class="logo" src="assets/logo.svg" alt="" width="56" height="56"/>
+        <img class="logo" src="assets/logo.svg" alt="" width="50" height="50"/>
         <span>Force<i>Edit</i></span>
       </h1>
       <p class="tag">Decoupling Bias and State for Stable Multi-Turn Image Editing</p>
@@ -313,13 +301,25 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
       <div class="stats">
         <div><b>51–78%</b><span>lower 15-turn LPIPS drift across 4 backbones</span></div>
         <div><b>+12.7 dB</b><span>Turn-10 Add &amp; Preserve PSNR (45× lower DINO)</span></div>
-        <div><b>1.02×</b><span>vanilla latency · 6.6–23× faster than rollout tuning</span></div>
+        <div><b>1.02×</b><span>vanilla latency · 6.6–23× faster</span></div>
         <div><b>&lt;1.5 h</b><span>single-GPU LoRA · zero paired targets</span></div>
       </div>
     </div>
-  </div>
-  <div class="hero-bar" id="heroBar" role="group" aria-label="Showcase video selector">
-    <button class="pause" id="heroPause" type="button" aria-label="Pause header animation">❚❚</button>
+    <div class="hero-media">
+      <div class="stage" id="stage" aria-label="Multi-turn image editing comparison videos">
+        <video id="heroVid" muted playsinline preload="auto"></video>
+      </div>
+      <div class="hero-meta">
+        <div class="hero-bar" id="heroBar" role="group" aria-label="Showcase video selector">
+          <button class="pause" id="heroPause" type="button" aria-label="Pause header animation">❚❚</button>
+        </div>
+        <div class="hcap">
+          <div class="k" id="capK">5 Portraits · Multi-Method Reel (24 s)</div>
+          <div class="t" id="capT">30-turn Tram, Dusk Street, Crosswalk, Cafe &amp; Vinyl Shop</div>
+          <div class="d" id="capD">Vanilla, Source ref., Emu Edit, VAE-LFA, FreqEdit, and ConsLoRA vs. ForceEdit under pixel-space re-encoding.</div>
+        </div>
+      </div>
+    </div>
   </div>
 </header>
 
@@ -518,33 +518,34 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
       <tbody>
         <tr class="group"><td colspan="11">FLUX.2-klein-4B (Latent MMDiT, 4 steps)</td></tr>
         <tr><td>Vanilla</td><td>4</td><td>28.01</td><td>0.0330</td><td>5.45</td><td>0.3805</td><td>3.93</td><td>2.85</td><td>0.4631</td><td>0.7350</td><td>4.65</td></tr>
-        <tr><td>Emu Edit</td><td>4</td><td>35.30</td><td>0.0167</td><td class="best">1.43</td><td>0.2946</td><td>4.36</td><td>3.30</td><td>0.4455</td><td>0.7188</td><td>4.80</td></tr>
-        <tr><td>VAE-LFA</td><td>4</td><td>30.39</td><td>0.0485</td><td>5.38</td><td>0.3669</td><td>4.11</td><td>3.40</td><td>0.4502</td><td class="best">0.6260</td><td>4.50</td></tr>
-        <tr><td>ConsLoRA</td><td>4</td><td>28.83</td><td>0.0299</td><td>4.38</td><td>0.3568</td><td>4.17</td><td>3.30</td><td class="best">0.4307</td><td>0.7331</td><td class="best">4.85</td></tr>
+        <tr><td>Emu Edit (CVPR 2024)</td><td>4</td><td>35.30</td><td>0.0167</td><td class="best">1.43</td><td>0.2946</td><td>4.36</td><td>3.30</td><td>0.4455</td><td>0.7188</td><td>4.80</td></tr>
+        <tr><td>VAE-LFA (arXiv 2026)</td><td>4</td><td>30.39</td><td>0.0485</td><td>5.38</td><td>0.3669</td><td>4.11</td><td>3.40</td><td>0.4502</td><td class="best">0.6260</td><td>4.50</td></tr>
+        <tr><td>FreqEdit (CVPR 2026)</td><td>4</td><td>28.08</td><td>0.0330</td><td>5.38</td><td>0.3770</td><td>3.91</td><td>2.90</td><td>0.4516</td><td>0.7155</td><td>4.80</td></tr>
+        <tr><td>ConsLoRA (2026)</td><td>4</td><td>28.83</td><td>0.0299</td><td>4.38</td><td>0.3568</td><td>4.17</td><td>3.30</td><td class="best">0.4307</td><td>0.7331</td><td class="best">4.85</td></tr>
         <tr><td>PAB only (training-free)</td><td>4</td><td>32.53</td><td>0.0143</td><td>3.42</td><td>0.3014</td><td>4.47</td><td>3.40</td><td>0.4514</td><td>0.7281</td><td class="best">4.85</td></tr>
         <tr class="ours"><td>ForceEdit (Ours)</td><td>4</td><td class="best">36.48</td><td class="best">0.0072</td><td>2.09</td><td class="best">0.2749</td><td class="best">4.50</td><td class="best">3.60</td><td>0.4340</td><td>0.6886</td><td>4.75</td></tr>
 
         <tr class="group"><td colspan="11">FLUX.2-klein-9B (Latent MMDiT, 4 steps vs. 30–50-step rollout tuning)</td></tr>
         <tr><td>Vanilla</td><td>4</td><td>29.07</td><td>0.0279</td><td>4.51</td><td>0.3906</td><td>4.11</td><td>3.35</td><td>0.4842</td><td>0.7647</td><td class="best">4.95</td></tr>
-        <tr><td>Emu Edit</td><td>4</td><td class="best">38.28</td><td>0.0096</td><td class="best">0.67</td><td>0.3410</td><td>4.43</td><td>3.65</td><td>0.4793</td><td>0.7533</td><td>4.85</td></tr>
-        <tr><td>MT-OPSD (30-step LoRA)</td><td>30</td><td>30.54</td><td>0.0349</td><td>4.00</td><td>0.4182</td><td>3.65</td><td>3.15</td><td>0.5261</td><td>0.7525</td><td>4.75</td></tr>
-        <tr><td>TailSteer (50-step full)</td><td>50</td><td>32.83</td><td>0.0190</td><td>2.75</td><td>0.3758</td><td>4.35</td><td>3.40</td><td class="best">0.4606</td><td>0.7397</td><td>4.90</td></tr>
+        <tr><td>Emu Edit (CVPR 2024)</td><td>4</td><td class="best">38.28</td><td>0.0096</td><td class="best">0.67</td><td>0.3410</td><td>4.43</td><td>3.65</td><td>0.4793</td><td>0.7533</td><td>4.85</td></tr>
+        <tr><td>MT-OPSD (arXiv 2026, 30-step LoRA)</td><td>30</td><td>30.54</td><td>0.0349</td><td>4.00</td><td>0.4182</td><td>3.65</td><td>3.15</td><td>0.5261</td><td>0.7525</td><td>4.75</td></tr>
+        <tr><td>TailSteer (arXiv 2026, 50-step full)</td><td>50</td><td>32.83</td><td>0.0190</td><td>2.75</td><td>0.3758</td><td>4.35</td><td>3.40</td><td class="best">0.4606</td><td>0.7397</td><td>4.90</td></tr>
         <tr><td>PAB only (training-free)</td><td>4</td><td>33.01</td><td>0.0114</td><td>3.11</td><td>0.3349</td><td>4.45</td><td>3.70</td><td>0.4840</td><td>0.7537</td><td>4.70</td></tr>
         <tr class="ours"><td>ForceEdit (Ours)</td><td>4</td><td>35.79</td><td class="best">0.0069</td><td>2.32</td><td class="best">0.3316</td><td class="best">4.46</td><td class="best">3.80</td><td>0.4773</td><td class="best">0.7377</td><td>4.90</td></tr>
 
         <tr class="group"><td colspan="11">Qwen-Image-Edit-2511 (Dual-Encoder 20B MMDiT, 4 steps)</td></tr>
         <tr><td>Vanilla</td><td>4</td><td>23.57</td><td>0.1835</td><td>7.70</td><td>0.4227</td><td>4.31</td><td>3.25</td><td>0.4660</td><td>0.7069</td><td>4.90</td></tr>
-        <tr><td>MT-OPSD (30-step LoRA)</td><td>30</td><td>27.75</td><td class="best">0.0598</td><td>4.85</td><td>0.4428</td><td>4.35</td><td class="best">3.55</td><td>0.5019</td><td>0.8461</td><td class="best">4.95</td></tr>
+        <tr><td>MT-OPSD (arXiv 2026, 30-step LoRA)</td><td>30</td><td>27.75</td><td class="best">0.0598</td><td>4.85</td><td>0.4428</td><td>4.35</td><td class="best">3.55</td><td>0.5019</td><td>0.8461</td><td class="best">4.95</td></tr>
         <tr class="ours"><td>ForceEdit (Ours)</td><td>4</td><td class="best">28.95</td><td>0.0905</td><td class="best">4.82</td><td class="best">0.3762</td><td class="best">4.44</td><td class="best">3.55</td><td class="best">0.4431</td><td class="best">0.6787</td><td class="best">4.95</td></tr>
 
         <tr class="group"><td colspan="11">SenseNova-U1.5-8B-MoT (VAE-Free Unified Editor, 8 steps) &amp; VINCIE-3B (Video Prior, 50 steps)</td></tr>
         <tr><td>Vanilla (SenseNova)</td><td>8</td><td>29.47</td><td>0.0496</td><td>3.73</td><td>0.4695</td><td>4.14</td><td>2.95</td><td>0.4700</td><td>0.6457</td><td>4.90</td></tr>
-        <tr><td>TailSteer (SenseNova, 50 steps)</td><td>50</td><td>27.06</td><td>0.0910</td><td>5.24</td><td>0.6134</td><td>2.97</td><td>2.05</td><td>0.5385</td><td>0.6758</td><td>4.65</td></tr>
+        <tr><td>TailSteer (arXiv 2026, 50-step full)</td><td>50</td><td>27.06</td><td>0.0910</td><td>5.24</td><td>0.6134</td><td>2.97</td><td>2.05</td><td>0.5385</td><td>0.6758</td><td>4.65</td></tr>
         <tr class="ours"><td>ForceEdit (SenseNova, Ours)</td><td>8</td><td>33.56</td><td class="best">0.0202</td><td class="best">2.16</td><td class="best">0.3213</td><td class="best">4.51</td><td class="best">3.65</td><td class="best">0.4486</td><td class="best">0.6161</td><td>4.75</td></tr>
-        <tr><td>VINCIE-3B (10M videos, 50 steps)</td><td>50</td><td>28.02</td><td>0.0711</td><td>4.94</td><td>0.5022</td><td>2.56</td><td>2.20</td><td>0.4337</td><td>0.7414</td><td>4.45</td></tr>
+        <tr><td>VINCIE-3B (ICLR 2026, 50 steps)</td><td>50</td><td>28.02</td><td>0.0711</td><td>4.94</td><td>0.5022</td><td>2.56</td><td>2.20</td><td>0.4337</td><td>0.7414</td><td>4.45</td></tr>
       </tbody>
     </table>
-    <p class="note">Excerpts of Table 2 in the paper (full table also includes FreqEdit, DSF-only, and full VLM Preservation/Editing breakdowns). DRS is reference-free MTEdit Drift Robustness Score on [0, 5].</p>
+    <p class="note">Excerpts of Table 2 in the paper (full table also includes DSF-only and full VLM Preservation/Editing breakdowns). DRS is reference-free MTEdit Drift Robustness Score on [0, 5].</p>
   </div>
 
   <div class="card tbl">
@@ -559,9 +560,9 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
       </thead>
       <tbody>
         <tr><td>Vanilla</td><td>4</td><td>20.58</td><td>0.188</td><td>16.13</td><td>0.447</td><td>0.403</td><td>21.45</td><td>0.2329</td><td>3.09</td><td>10.20%</td></tr>
-        <tr><td>FreqEdit</td><td>4</td><td>20.69</td><td>0.185</td><td>16.19</td><td>0.447</td><td>0.406</td><td>21.36</td><td>0.2345</td><td>3.04</td><td>10.00%</td></tr>
-        <tr><td>VAE-LFA</td><td>4</td><td>22.64</td><td>0.156</td><td>18.95</td><td>0.575</td><td>0.324</td><td>13.39</td><td>0.2235</td><td>3.17</td><td>10.20%</td></tr>
-        <tr><td>Emu Edit</td><td>4</td><td>27.66</td><td>0.053</td><td>24.55</td><td>0.890</td><td>0.089</td><td class="best">4.70</td><td>0.0370</td><td>3.74</td><td>10.20%</td></tr>
+        <tr><td>FreqEdit (CVPR 2026)</td><td>4</td><td>20.69</td><td>0.185</td><td>16.19</td><td>0.447</td><td>0.406</td><td>21.36</td><td>0.2345</td><td>3.04</td><td>10.00%</td></tr>
+        <tr><td>VAE-LFA (arXiv 2026)</td><td>4</td><td>22.64</td><td>0.156</td><td>18.95</td><td>0.575</td><td>0.324</td><td>13.39</td><td>0.2235</td><td>3.17</td><td>10.20%</td></tr>
+        <tr><td>Emu Edit (CVPR 2024)</td><td>4</td><td>27.66</td><td>0.053</td><td>24.55</td><td>0.890</td><td>0.089</td><td class="best">4.70</td><td>0.0370</td><td>3.74</td><td>10.20%</td></tr>
         <tr><td>w/o Color-Bias Removal</td><td>4</td><td>21.56</td><td>0.164</td><td>16.73</td><td>0.476</td><td>0.390</td><td>19.09</td><td>0.1800</td><td>3.22</td><td class="best">10.50%</td></tr>
         <tr><td>DSF only (few-shot)</td><td>4</td><td>21.04</td><td>0.159</td><td>16.19</td><td>0.485</td><td>0.372</td><td>21.00</td><td>0.1799</td><td>3.17</td><td>10.20%</td></tr>
         <tr><td>PAB only (training-free)</td><td>4</td><td>28.37</td><td>0.036</td><td>28.03</td><td>0.892</td><td>0.036</td><td>5.36</td><td>0.0076</td><td>3.84</td><td>10.20%</td></tr>
@@ -598,10 +599,10 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   </div>
   <ul class="related">
     <li><a href="https://arxiv.org/abs/2506.08009" target="_blank" rel="noopener">[NeurIPS 2025] Self Forcing: Bridging the Train-Test Gap in Autoregressive Video Diffusion</a><p>Autoregressive self-rollout distillation with random exit steps, which DSF extends to multi-turn image editing with pixel-space re-encoding and unedited-token teacher bias removal.</p></li>
-    <li><a href="https://arxiv.org/abs/2601.18799" target="_blank" rel="noopener">[arXiv 2026] MT-OPSD: Multi-Turn On-Policy Self-Distillation for Image Editing</a><p>30-step on-policy identity rollout tuning and the LME-Bench multi-turn benchmark.</p></li>
-    <li><a href="https://arxiv.org/abs/2602.07521" target="_blank" rel="noopener">[arXiv 2026] TailSteer: Steering Sampling Tails for Multi-Turn Image Editing</a><p>28–50-step full-model trajectory-tail tuning and the 10-turn Add &amp; Preserve benchmark.</p></li>
+    <li><a href="https://arxiv.org/abs/2609.35611" target="_blank" rel="noopener">[arXiv 2026] MT-OPSD: On-Policy Self-Distillation for Multi-Turn Image Editing</a><p>30-step on-policy identity rollout tuning and the LME-Bench multi-turn benchmark.</p></li>
+    <li><a href="https://arxiv.org/abs/2611.06741" target="_blank" rel="noopener">[arXiv 2026] TailSteer: Trajectory-Tail Steering for Drift-Resistant Multi-Turn Image Editing</a><p>28–50-step full-model trajectory-tail tuning and the 10-turn Add &amp; Preserve benchmark.</p></li>
     <li><a href="https://arxiv.org/abs/2506.04029" target="_blank" rel="noopener">[ICLR 2026] VINCIE: Unlocking In-Context Image Editing from Video</a><p>50-step video-prior block-causal DiT trained on 10M videos and the MSE-Bench multi-turn benchmark.</p></li>
-    <li><a href="https://arxiv.org/abs/2311.10089" target="_blank" rel="noopener">[CVPR 2024] Emu Edit / VAE-LFA / FreqEdit</a><p>Training-free post-hoc pixel-copying, low-frequency latent EMA, and wavelet-velocity stabilization filters evaluated directly across all four backbones.</p></li>
+    <li><a href="https://arxiv.org/abs/2311.10089" target="_blank" rel="noopener">[CVPR 2024 / CVPR 2026 / arXiv 2026] Emu Edit · FreqEdit · VAE-LFA</a><p>Training-free post-hoc pixel-copying (Emu Edit, CVPR 2024), wavelet-velocity injection (FreqEdit, CVPR 2026), and low-frequency latent EMA (VAE-LFA, arXiv 2026) evaluated directly across all four backbones.</p></li>
   </ul>
 </div>
 </section>
@@ -651,7 +652,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 
   // Hero video carousel
   var HERO = [
-    {id:'tram_30t', tab:'30-Turn Portrait', k:'30-Turn Stress · FLUX.2-klein-4B', t:'5 cumulative edits + 25 keep turns', d:'Vanilla drifts into harsh over-saturation under pixel-space re-encoding while ForceEdit stays photorealistic through Turn 30.'},
+    {id:'portraits_24s', tab:'5-Portrait Reel (24s)', k:'Multi-Portrait · Multi-Method Showcase (24 s)', t:'Tram 30-turn, Dusk Street, Crosswalk, Cafe & Vinyl Shop', d:'Compares ForceEdit against Vanilla, Source ref., Emu Edit, VAE-LFA, FreqEdit, and ConsLoRA with exact per-turn prompts.'},
     {id:'elephant_15t', tab:'15-Turn Wildlife', k:'LME-Local-15 · FLUX.2-klein-4B', t:'Natural colors across 15 sequential turns', d:'Repeated pixel re-encoding and teacher bias push Vanilla into neon magenta, whereas ForceEdit preserves natural savanna lighting.'},
     {id:'deletion_srcref', tab:'Deletion Permanence', k:'State-Level Conflict · Source Ref. vs. PAB', t:'Removed objects stay permanently gone', d:'Static source conditioning resurrects the deleted mug and cactus by Turn 3; ForceEdit commits each edit once to its progressive anchor.'},
     {id:'addpreserve_10t', tab:'10-Turn Add & Preserve', k:'Add & Preserve · FLUX.2-klein-9B', t:'+15.3 dB outside-box preservation', d:'Adding 10 cumulative objects inside the red box degrades Vanilla to 19.7 dB outside the box while ForceEdit holds 35.0 dB.'}
