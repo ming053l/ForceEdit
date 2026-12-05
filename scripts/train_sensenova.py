@@ -56,7 +56,17 @@ from sensenova_u1.utils import (
     load_and_merge_lora_weight_from_safetensors,
     load_model_and_tokenizer_for_format,
 )
-from forceedit.debias import compute_adaptive_otsu_bg_mask
+from forceedit.config import DSFConfig
+from forceedit.debias import compute_dmd_target, debias_teacher_prediction, sample_exit_step
+from forceedit.image_ops import pil_to_tensor, tensor_to_pil
+from forceedit.training import (
+    KEEP_PROMPTS,
+    add_common_dsf_args,
+    append_jsonl,
+    load_training_chains,
+    seed_everything,
+    should_run_student,
+)
 
 BASE_REPO = "sensenova/SenseNova-U1.5-8B-MoT"
 LORA8_REPO = "sensenova/SenseNova-U1.5-8B-MoT-LoRAs"
@@ -67,16 +77,7 @@ GEN_LORA_TARGET_REGEX = r"layers\.\d+\.(self_attn\.(q|k|v|o)_proj_mot_gen|mlp_mo
 
 
 def pil_to_m11(pil: Image.Image, res: int, device: torch.device) -> torch.Tensor:
-    img = pil.convert("RGB").resize((res, res), Image.LANCZOS)
-    arr = np.asarray(img, dtype=np.float32) / 255.0
-    t = torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0).to(device)
-    return t * 2.0 - 1.0
-
-
-def m11_to_pil(x_m11: torch.Tensor) -> Image.Image:
-    x = (x_m11.detach().float() * 0.5 + 0.5).clamp(0.0, 1.0)
-    arr = (x[0].permute(1, 2, 0).cpu().numpy() * 255.0).round().astype(np.uint8)
-    return Image.fromarray(arr).convert("RGB")
+    return pil_to_tensor(pil, res, res, device, dtype=torch.float32, center_crop=False)
 
 
 def get_gen_target_module_names(qwen_model: nn.Module) -> List[str]:
@@ -411,7 +412,7 @@ def collect_student_rollout(
                 z_nxt = z + (t_nxt - t_cur) * v
                 img_next = eng.student.unpatchify(z_nxt, eng.full_patch, eng.res, eng.res)
             # Exact 8-bit uint8 RGB pixel round trip (native deployment transition for VAE-free SenseNova)
-            cur_pil = m11_to_pil(img_next)
+            cur_pil = tensor_to_pil(img_next)
 
         # Clear preallocated flash buffer so autograd uses safe out-of-place torch.cat during backward!
         clear_flash_kv_cache(pref.pkv)
@@ -430,7 +431,7 @@ def run_aux_step(
 ) -> Dict[str, float]:
     turns = chain["turns"]
     E = len(turns)
-    exit_step = sample_late_exit_step_8(rng)
+    exit_step = sample_exit_step(eng.num_steps, weighted=True, rng=rng)
 
     _, zhat_list, _, _ = collect_student_rollout(eng, chain, pil0, exit_step, keep_prefixes=False)
 
@@ -478,7 +479,7 @@ def run_student_step(
 ) -> Dict[str, float]:
     turns = chain["turns"]
     E = len(turns)
-    exit_step = sample_late_exit_step_8(rng)
+    exit_step = sample_exit_step(eng.num_steps, weighted=True, rng=rng)
 
     img_s_list, zhat_det_list, stu_prefixes, t_exit = collect_student_rollout(
         eng, chain, pil0, exit_step, keep_prefixes=True
@@ -529,22 +530,13 @@ def run_student_step(
             )
             x1_aux = x1_aux.clamp(-1.5, 1.5)
 
-            # Corollary 1 Adaptive Bimodal 1D Otsu Global RGB Color-Bias Removal
-            # (Spatially uniform 3-ch RGB shift over Otsu background patches -> zero 32x32 block artifact!)
-            tok_diff = (x1_teacher - z0_tea).pow(2).mean(dim=-1)  # (1, 256)
-            m_bg = compute_adaptive_otsu_bg_mask(tok_diff)       # (1, 256, 1)
-            diff_rgb = (x1_teacher - z0_tea).view(1, eng.seq_len, -1, 3)
-            m_bg4 = m_bg.unsqueeze(-1)  # (1, 256, 1, 1)
-            mu_rgb = (diff_rgb * m_bg4).sum(dim=(1, 2), keepdim=True) / (
-                m_bg4.sum(dim=(1, 2), keepdim=True) * diff_rgb.shape[2] + 1e-5
+            x1_teacher, mu_rgb = debias_teacher_prediction(
+                x1_teacher, z0_tea, adaptive_otsu=True, rgb_patch_mode=True
             )
-            x1_teacher = (x1_teacher.view(1, eng.seq_len, -1, 3) - mu_rgb).view(1, eng.seq_len, -1)
             bias_norms.append(float(mu_rgb.abs().mean().item()))
-
-            denom = torch.mean(torch.abs(zhat_det - x1_teacher), dim=(1, 2), keepdim=True).clamp(min=1e-4)
-            g = ((x1_aux - x1_teacher) / denom).clamp(-20.0, 20.0)
-            target_dmds_stu.append((zhat_det - g).to(eng.stu_dev))
-            dmd_norms.append(float(g.abs().mean().item()))
+            target_dmd, g_abs = compute_dmd_target(zhat_det, x1_teacher, x1_aux)
+            target_dmds_stu.append(target_dmd.to(eng.stu_dev))
+            dmd_norms.append(g_abs)
             del pref_h
 
     del pref_img_unc
@@ -566,15 +558,10 @@ def run_student_step(
     # 3) All-8-Step Pixel-Space Identity Preservation Anchor (I_0 + keep prompt -> exact I_0)
     id_val = 0.0
     if id_weight > 0.0:
-        noop_pool = [
-            "Keep the image as is.",
-            "Keep the image exactly as it is without changing anything.",
-            "Do not change anything in the image; preserve all details identically.",
-        ]
         x0_stu = pil_to_m11(pil0, eng.res, eng.stu_dev)
         z0_stu = eng.student.patchify(x0_stu, eng.full_patch).float()
         pref_keep = eng.build_prefix_cache(
-            eng.student, pil0, rng.choice(noop_pool), is_img_uncond=False, device=eng.stu_dev
+            eng.student, pil0, rng.choice(KEEP_PROMPTS), is_img_uncond=False, device=eng.stu_dev
         )
         img_id = eng.noise_scale * torch.randn((1, 3, eng.res, eng.res), device=eng.stu_dev, dtype=torch.float32)
         step_weights = (
@@ -610,41 +597,36 @@ def run_student_step(
     }
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--train_json", required=True, help="Path to multi-turn training chains JSON.")
-    ap.add_argument("--out_dir", default="checkpoints/forceedit_sensenova_u15")
-    ap.add_argument("--student_device", default="cuda:0")
-    ap.add_argument("--teacher_device", default="cuda:1")
+def parse_args() -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description="Train ForceEdit DSF LoRA on SenseNova-U1.5-8B-MoT.")
+    add_common_dsf_args(
+        ap,
+        defaults=DSFConfig(
+            total_iters=205,
+            cfg_scale=4.0,
+            student_lr=3e-5,
+            save_every_student=20,
+        ),
+        default_out_dir="checkpoints/forceedit_sensenova_u15",
+    )
+    ap.add_argument("--student-device", default="cuda:0")
+    ap.add_argument("--teacher-device", default="cuda:1")
     ap.add_argument("--resolution", type=int, default=512)
-    ap.add_argument("--lora_rank", type=int, default=16)
-    ap.add_argument("--num_steps", type=int, default=8)
-    ap.add_argument("--timestep_shift", type=float, default=3.0)
-    ap.add_argument("--warmup_iters", type=int, default=5)
-    ap.add_argument("--total_iters", type=int, default=205)
-    ap.add_argument("--student_interval", type=int, default=5)
-    ap.add_argument("--cfg_scale", type=float, default=4.0)
-    ap.add_argument("--student_lr", type=float, default=3e-5)
-    ap.add_argument("--aux_lr", type=float, default=8e-6)
-    ap.add_argument("--id_weight", type=float, default=0.25)
-    ap.add_argument("--grad_clip", type=float, default=10.0)
-    ap.add_argument("--grad_ckpt", action="store_true")
-    ap.add_argument("--save_every_student", type=int, default=20)
-    ap.add_argument("--seed", type=int, default=42)
-    args = ap.parse_args()
+    ap.add_argument("--num-steps", type=int, default=8)
+    ap.add_argument("--timestep-shift", type=float, default=3.0)
+    ap.add_argument("--grad-ckpt", action="store_true")
+    return ap.parse_args()
 
-    random.seed(args.seed)
-    np.random.seed(args.seed)
-    torch.manual_seed(args.seed)
-    rng = random.Random(args.seed)
+
+def main() -> None:
+    args = parse_args()
+    rng = seed_everything(args.seed)
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "config.json").write_text(json.dumps(vars(args), indent=2))
 
-    chains = json.loads(Path(args.train_json).read_text())
-    for ch in chains:
-        ch["turns"] = ch["turns"][:5]
+    chains = load_training_chains(args.train_json, max_turns=5)
     print(
         f"[SenseNova-FE] Loaded {len(chains)} chains ({sum(len(c['turns']) for c in chains)} turns) @ {args.resolution}x{args.resolution}",
         flush=True,
@@ -659,18 +641,15 @@ def main() -> None:
         timestep_shift=args.timestep_shift,
         grad_ckpt=args.grad_ckpt,
     )
-
-    opt_stu = torch.optim.AdamW(eng.stu_params, lr=args.student_lr, betas=(0.0, 0.999), weight_decay=0.01)
-    opt_aux = torch.optim.AdamW(eng.aux_params, lr=args.aux_lr, betas=(0.0, 0.999), weight_decay=0.01)
+    opt_stu = torch.optim.AdamW(eng.stu_params, lr=args.student_lr, betas=(0.0, 0.999), weight_decay=args.weight_decay)
+    opt_aux = torch.optim.AdamW(eng.aux_params, lr=args.aux_lr, betas=(0.0, 0.999), weight_decay=args.weight_decay)
 
     src_cache: Dict[str, Image.Image] = {}
 
     def get_source(ch: Dict[str, Any]) -> Image.Image:
         sid = ch["sid"]
         if sid not in src_cache:
-            src_cache[sid] = Image.open(ch["source_path"]).convert("RGB").resize(
-                (args.resolution, args.resolution), Image.LANCZOS
-            )
+            src_cache[sid] = Image.open(ch["source_path"]).convert("RGB").resize((args.resolution, args.resolution), Image.LANCZOS)
         return src_cache[sid]
 
     log_path = out_dir / "train_log.jsonl"
@@ -681,60 +660,41 @@ def main() -> None:
         t_it = time.time()
         rec: Dict[str, Any] = {"iter": it}
 
-        do_stu = (it > args.warmup_iters) and ((it - args.warmup_iters - 1) % args.student_interval == 0)
+        do_stu = should_run_student(it, args.warmup_iters, args.student_interval)
         if do_stu:
             ch_s = rng.choice(chains)
-            pil_s = get_source(ch_s)
-            s_stats = run_student_step(
-                eng,
-                opt_stu,
-                ch_s,
-                pil_s,
-                cfg_scale=args.cfg_scale,
-                id_weight=args.id_weight,
-                grad_clip=args.grad_clip,
-                rng=rng,
+            rec.update(
+                run_student_step(
+                    eng, opt_stu, ch_s, get_source(ch_s),
+                    cfg_scale=args.cfg_scale,
+                    id_weight=args.identity_weight,
+                    grad_clip=args.grad_clip,
+                    rng=rng,
+                )
             )
             student_updates += 1
             rec["student_update"] = student_updates
-            rec.update(s_stats)
 
         ch_a = rng.choice(chains)
-        pil_a = get_source(ch_a)
-        a_stats = run_aux_step(eng, opt_aux, ch_a, pil_a, grad_clip=args.grad_clip, rng=rng)
-        rec.update(a_stats)
+        rec.update(run_aux_step(eng, opt_aux, ch_a, get_source(ch_a), grad_clip=args.grad_clip, rng=rng))
         rec["iter_sec"] = round(time.time() - t_it, 2)
         rec["vram_stu_gb"] = round(torch.cuda.max_memory_allocated(eng.stu_dev) / 1e9, 2)
         rec["vram_tea_gb"] = round(torch.cuda.max_memory_allocated(eng.tea_dev) / 1e9, 2)
-
-        with open(log_path, "a") as lf:
-            lf.write(json.dumps(rec) + "\n")
+        append_jsonl(log_path, rec)
 
         if do_stu or it <= 5 or it % 10 == 0 or it == args.total_iters:
-            elapsed = time.time() - t_start
-            eta = (elapsed / it) * (args.total_iters - it)
-            s_part = (
-                f" | STU#{student_updates:03d} g={rec['dmd_g_abs']:.3f} bias={rec['rgb_bias_abs']:.4f} "
-                f"id={rec['id_loss']:.4f} gn={rec['stu_gn']:.2f}"
+            stu_str = (
+                f" | STU#{student_updates:03d} g={rec['dmd_g_abs']:.3f} bias={rec['rgb_bias_abs']:.4f} id={rec['id_loss']:.4f}"
                 if do_stu
                 else ""
             )
-            print(
-                f"[iter {it:03d}/{args.total_iters}] aux={rec['aux_loss']:.4f} aux_gn={rec['aux_gn']:.2f}"
-                f"{s_part} | {rec['iter_sec']:.1f}s/it | VRAM {rec['vram_stu_gb']:.1f}/{rec['vram_tea_gb']:.1f}GB | ETA {eta/60:.1f}m",
-                flush=True,
-            )
+            print(f"[iter {it:03d}/{args.total_iters}] aux={rec['aux_loss']:.4f}{stu_str} | {rec['iter_sec']:.1f}s/it", flush=True)
 
         if do_stu and (student_updates % args.save_every_student == 0):
-            ckpt_p = eng.save_student_lora(out_dir, f"student_step{student_updates:03d}")
-            print(f"  -> Saved SenseNova-U1.5 ForceEdit LoRA: {ckpt_p}", flush=True)
+            print(f"  -> Saved checkpoint: {eng.save_student_lora(out_dir, f'student_step{student_updates:03d}')}", flush=True)
 
     final_p = eng.save_student_lora(out_dir, "final")
-    print(
-        f"\nSenseNova-U1.5 ForceEdit training complete! {student_updates} student updates in "
-        f"{(time.time() - t_start)/60:.1f}m -> {final_p}",
-        flush=True,
-    )
+    print(f"\nTraining complete: {student_updates} student updates in {(time.time() - t_start) / 60:.1f}m -> {final_p}", flush=True)
 
 
 if __name__ == "__main__":

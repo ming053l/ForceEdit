@@ -92,8 +92,7 @@ Or install dependencies directly via `pip install -r requirements.txt`.
 import torch
 from PIL import Image
 from diffusers import Flux2KleinPipeline
-from forceedit import ForceEditSession
-from forceedit.session import load_forceedit_lora
+from forceedit import ForceEditSession, PABConfig, load_forceedit_lora
 
 pipe = Flux2KleinPipeline.from_pretrained(
     "black-forest-labs/FLUX.2-klein-4B",
@@ -110,9 +109,11 @@ session = ForceEditSession(
     source_pil=source,
     width=512,
     height=512,
-    lambda_anchor=0.90,
-    detector="lab",          # or "latent" for zero-decode latent edit detection
-    pixel_roundtrip=True,
+    pab_config=PABConfig(
+        lambda_anchor=0.90,
+        detector="lab",          # or "latent" for zero-decode latent edit detection
+        pixel_roundtrip=True,
+    ),
 )
 
 frames = session.run_chain([
@@ -127,7 +128,7 @@ frames = session.run_chain([
 
 ```bash
 # Training-free PAB-only mode on FLUX.2-klein-4B
-python scripts/infer_multiturn.py \
+python scripts/infer.py \
   --image path/to/source.png \
   --backbone 4b \
   --mode pab_only \
@@ -138,7 +139,7 @@ python scripts/infer_multiturn.py \
   --out-dir outputs/demo_pab
 
 # Full ForceEdit (DSF LoRA + PAB)
-python scripts/infer_multiturn.py \
+python scripts/infer.py \
   --image path/to/source.png \
   --backbone 9b \
   --mode forceedit \
@@ -152,47 +153,45 @@ python scripts/infer_multiturn.py \
 
 ## Training Debiased Self-Forcing (DSF) LoRAs
 
-DSF requires only source images and sequential instructions (with cumulative compound prompts — no paired edit target images). See [`examples/example_chain.json`](examples/example_chain.json) for the training JSON schema.
+DSF requires only source images and sequential instructions (with cumulative compound prompts — no paired edit target images). See [`examples/example_chain.json`](examples/example_chain.json) for the training JSON schema. All training scripts share uniform `--kebab-case` CLI arguments (`forceedit/training.py`).
 
 ### FLUX.2-klein-4B / FLUX.2-klein-9B (<1.5 GPU-hours on 1 GPU)
 
 ```bash
 # FLUX.2-klein-4B
-python scripts/train_dsf_flux2.py \
+python scripts/train_flux2.py \
   --model-scale 4b \
   --train-json path/to/train_chains.json \
   --out-dir checkpoints/forceedit_klein4b \
   --width 512 --height 672 \
   --total-iters 380 --lora-rank 16 \
-  --p-vae-rt 0.50 --vae-id-weight 0.25 \
-  --teacher-dc-debias --adaptive-otsu-debias --weighted-exit
+  --p-pixel-rt 0.50 --identity-weight 0.25
 
 # FLUX.2-klein-9B (enable --grad-ckpt for lower VRAM)
-python scripts/train_dsf_flux2.py \
+python scripts/train_flux2.py \
   --model-scale 9b \
   --train-json path/to/train_chains.json \
   --out-dir checkpoints/forceedit_klein9b \
   --width 512 --height 512 \
   --total-iters 380 --lora-rank 16 \
-  --p-vae-rt 0.50 --vae-id-weight 0.25 \
-  --teacher-dc-debias --adaptive-otsu-debias --weighted-exit --grad-ckpt
+  --p-pixel-rt 0.50 --identity-weight 0.25 --grad-ckpt
 ```
 
 ### Dual-Encoder Qwen-Image-Edit-2511 (1 GPU, shared 20B backbone + toggleable adapters)
 
 ```bash
-python scripts/train_dsf_qwen2511.py \
-  --train_json path/to/train_chains.json \
-  --out_dir checkpoints/forceedit_qwen2511
+python scripts/train_qwen2511.py \
+  --train-json path/to/train_chains.json \
+  --out-dir checkpoints/forceedit_qwen2511
 ```
 
 ### VAE-Free SenseNova-U1.5-8B-MoT
 
 ```bash
 # Requires SenseNova-U1 codebase on PYTHONPATH or SENSENOVA_U1_SRC=/path/to/SenseNova-U1/src
-python scripts/train_dsf_sensenova.py \
-  --train_json path/to/train_chains.json \
-  --out_dir checkpoints/forceedit_sensenova_u15
+python scripts/train_sensenova.py \
+  --train-json path/to/train_chains.json \
+  --out-dir checkpoints/forceedit_sensenova_u15
 ```
 
 ---
@@ -205,17 +204,22 @@ ForceEdit/
 ├── examples/
 │   └── example_chain.json        # Sample multi-turn chain JSON schema
 ├── forceedit/
-│   ├── debias.py                 # Adaptive 1D Otsu & untouched-token teacher bias removal
-│   ├── engine_flux2.py           # Differentiable FLUX.2-klein (4B/9B) DSF engine
-│   ├── metrics.py                # Masked PSNR, CIE Lab ΔE, LPIPS, DINOv2, turn strips
+│   ├── config.py                 # Typed PABConfig and DSFConfig dataclasses
+│   ├── debias.py                 # Exit-step sampling, 1D Otsu bias removal, DMD targets
+│   ├── flux2.py                  # Unified FLUX.2-klein (4B/9B) backend (VAE, Euler, LoRA)
+│   ├── image_ops.py              # Image/tensor/CIE-Lab conversions and turn strips
+│   ├── metrics.py                # Masked PSNR, CIE Lab ΔE, LPIPS, and DINOv2
 │   ├── pab.py                    # Progressive Anchor Blending (Lab/latent detectors & dual-encoder sync)
-│   └── session.py                # Drop-in ForceEditSession for diffusers.Flux2KleinPipeline
-└── scripts/
-    ├── eval_baselines.py         # Training-free baselines (Emu Edit, VAE-LFA, FreqEdit)
-    ├── infer_multiturn.py        # Single-command multi-turn inference CLI
-    ├── train_dsf_flux2.py        # DSF LoRA trainer for FLUX.2-klein-4B & 9B
-    ├── train_dsf_qwen2511.py     # DSF LoRA trainer for Qwen-Image-Edit-2511
-    └── train_dsf_sensenova.py    # DSF LoRA trainer for SenseNova-U1.5-8B-MoT
+│   ├── session.py                # Drop-in ForceEditSession for diffusers.Flux2KleinPipeline
+│   └── training.py               # Shared DSF training CLI, seeding, keep prompts, logging
+├── scripts/
+│   ├── baselines.py              # Training-free baselines (Emu Edit, VAE-LFA, FreqEdit)
+│   ├── infer.py                  # Single-command multi-turn inference CLI
+│   ├── train_flux2.py            # DSF LoRA trainer for FLUX.2-klein-4B & 9B
+│   ├── train_qwen2511.py         # DSF LoRA trainer for Qwen-Image-Edit-2511
+│   └── train_sensenova.py        # DSF LoRA trainer for SenseNova-U1.5-8B-MoT
+└── tests/
+    └── test_core.py              # Unit tests for DSF debiasing, PAB anchoring, and metrics
 ```
 
 ---

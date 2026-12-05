@@ -42,7 +42,16 @@ os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 from huggingface_hub import hf_hub_download
 
-from forceedit.debias import compute_adaptive_otsu_bg_mask, sample_exit_step
+from forceedit.config import DSFConfig
+from forceedit.debias import compute_dmd_target, debias_teacher_prediction, sample_exit_step
+from forceedit.training import (
+    KEEP_PROMPTS,
+    add_common_dsf_args,
+    append_jsonl,
+    load_training_chains,
+    seed_everything,
+    should_run_student,
+)
 
 DEFAULT_QWEN_MODEL = "Qwen/Qwen-Image-Edit-2511"
 DEFAULT_LIGHTNING_REPO = "lightx2v/Qwen-Image-Edit-2511-Lightning"
@@ -420,20 +429,10 @@ def run_student_step(
             eng.set_mode_aux()
             v_aux = eng.predict_velocity(x_tau, tau, i0_packed, pe_h, pm_h).float()
 
-            # Corollary 1 Adaptive Bimodal 1D Otsu Color-Bias Removal
-            x0_teacher = x_tau - tau_v * v_teacher
-            tok_diff = (x0_teacher - i0_packed.float()).pow(2).mean(dim=-1)
-            m_bg = compute_adaptive_otsu_bg_mask(tok_diff)
-            mu_bias = ((x0_teacher - i0_packed.float()) * m_bg).sum(dim=1, keepdim=True) / (
-                m_bg.sum(dim=1, keepdim=True) + 1e-5
-            )
-            x0_teacher = x0_teacher - mu_bias
-
-            x0_aux = x_tau - tau_v * v_aux
-            denom = torch.mean(torch.abs(xhat_det - x0_teacher), dim=(1, 2), keepdim=True).clamp(min=1e-4)
-            g = ((x0_aux - x0_teacher) / denom).clamp(-20.0, 20.0)
-            target_dmds.append(xhat_det - g)
-            dmd_norms.append(float(g.abs().mean().item()))
+            x0_teacher, _ = debias_teacher_prediction(x_tau - tau_v * v_teacher, i0_packed, adaptive_otsu=True)
+            target_dmd, g_abs = compute_dmd_target(xhat_det, x0_teacher, x_tau - tau_v * v_aux)
+            target_dmds.append(target_dmd)
+            dmd_norms.append(g_abs)
 
     # 2) Differentiable Student exit-step backward over turns
     eng.set_mode_student()
@@ -449,16 +448,11 @@ def run_student_step(
         loss_dmd = 0.5 * F.mse_loss(xhat, target_dmds[e_idx], reduction="mean")
         (loss_dmd / E).backward()
 
-    # 3) Multi-Step Dual-Encoder Pixel-RT Identity Anchor across ALL K steps (I_0 -> 1-2x VAE RT -> no-op -> exact I_0)
+    # 3) Multi-Step Dual-Encoder Pixel-RT Identity Anchor across ALL K steps (I_0 -> 1-2x VAE RT -> keep -> exact I_0)
     # Supervising every denoising step k=0..K-1 (with detached x_id between steps) prevents early steps (k=0,1,2)
     # of Qwen-2511-Lightning from erasing backgrounds or cartoonizing under keep instructions!
     id_val = 0.0
     if vae_id_weight > 0.0:
-        noop_pool = [
-            "Keep the image as is.",
-            "Keep the image exactly as it is without changing anything.",
-            "Do not change anything in the image; preserve all details identically.",
-        ]
         sigmas = get_qwen_sigmas(eng.scheduler, eng.seq_len, num_steps, eng.device)
         with torch.no_grad():
             eng.pipe.transformer.eval()
@@ -468,7 +462,7 @@ def run_student_step(
             for _ in range(n_rt):
                 pil_rt = eng.decode_packed_to_pil(z_rt)
                 z_rt = eng.encode_pil_to_packed(pil_rt)
-            pe_k, pm_k = eng.encode_dual_prompt(pil_rt, rng.choice(noop_pool))
+            pe_k, pm_k = eng.encode_dual_prompt(pil_rt, rng.choice(KEEP_PROMPTS))
             x_id = torch.randn((1, eng.seq_len, eng.latent_dim), device=eng.device, dtype=torch.float32)
 
         eng.pipe.transformer.train()
@@ -499,41 +493,38 @@ def run_student_step(
     }
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--train_json", required=True, help="Path to multi-turn training chains JSON.")
-    ap.add_argument("--out_dir", default="checkpoints/forceedit_qwen2511")
+def parse_args() -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description="Train ForceEdit DSF LoRA on Qwen-Image-Edit-2511.")
+    add_common_dsf_args(
+        ap,
+        defaults=DSFConfig(
+            total_iters=205,
+            cfg_scale=3.5,
+            student_lr=3e-5,
+            p_pixel_rt=0.60,
+            save_every_student=20,
+        ),
+        default_out_dir="checkpoints/forceedit_qwen2511",
+    )
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--resolution", type=int, default=512)
-    ap.add_argument("--lora_rank", type=int, default=16)
-    ap.add_argument("--num_steps", type=int, default=4)
-    ap.add_argument("--warmup_iters", type=int, default=5)
-    ap.add_argument("--total_iters", type=int, default=205)
-    ap.add_argument("--student_interval", type=int, default=5)
-    ap.add_argument("--cfg_scale", type=float, default=3.5)
-    ap.add_argument("--student_lr", type=float, default=3e-5)
-    ap.add_argument("--aux_lr", type=float, default=8e-6)
-    ap.add_argument("--p_pixel_rt", type=float, default=0.60)
-    ap.add_argument("--vae_id_weight", type=float, default=0.25)
-    ap.add_argument("--grad_clip", type=float, default=10.0)
-    ap.add_argument("--save_every_student", type=int, default=20)
-    ap.add_argument("--seed", type=int, default=42)
-    args = ap.parse_args()
+    ap.add_argument("--num-steps", type=int, default=4)
+    return ap.parse_args()
 
-    random.seed(args.seed)
-    np.random.seed(args.seed)
-    torch.manual_seed(args.seed)
-    rng = random.Random(args.seed)
+
+def main() -> None:
+    args = parse_args()
+    rng = seed_everything(args.seed)
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "config.json").write_text(json.dumps(vars(args), indent=2))
 
-    chains = json.loads(Path(args.train_json).read_text())
-    # Cap per-chain turns to 5 for fast, balanced rollout speed across portrait & open-domain chains
-    for ch in chains:
-        ch["turns"] = ch["turns"][:5]
-    print(f"[Qwen2511-FE] Loaded {len(chains)} chains ({sum(len(c['turns']) for c in chains)} turns) @ {args.resolution}x{args.resolution}", flush=True)
+    chains = load_training_chains(args.train_json, max_turns=5)
+    print(
+        f"[Qwen2511-FE] Loaded {len(chains)} chains ({sum(len(c['turns']) for c in chains)} turns) @ {args.resolution}x{args.resolution}",
+        flush=True,
+    )
 
     eng = Qwen2511ForceEditEngine(
         device=args.device,
@@ -541,9 +532,8 @@ def main():
         resolution=args.resolution,
         grad_ckpt=True,
     )
-
-    opt_stu = torch.optim.AdamW(eng.student_lora_params(), lr=args.student_lr, betas=(0.0, 0.999), weight_decay=0.01)
-    opt_aux = torch.optim.AdamW(eng.aux_lora_params(), lr=args.aux_lr, betas=(0.0, 0.999), weight_decay=0.01)
+    opt_stu = torch.optim.AdamW(eng.student_lora_params(), lr=args.student_lr, betas=(0.0, 0.999), weight_decay=args.weight_decay)
+    opt_aux = torch.optim.AdamW(eng.aux_lora_params(), lr=args.aux_lr, betas=(0.0, 0.999), weight_decay=args.weight_decay)
 
     src_cache: Dict[str, Tuple[Image.Image, torch.Tensor]] = {}
 
@@ -551,8 +541,7 @@ def main():
         sid = ch["sid"]
         if sid not in src_cache:
             pil = Image.open(ch["source_path"]).convert("RGB").resize((args.resolution, args.resolution), Image.LANCZOS)
-            z0 = eng.encode_pil_to_packed(pil).cpu()
-            src_cache[sid] = (pil, z0)
+            src_cache[sid] = (pil, eng.encode_pil_to_packed(pil).cpu())
         pil, z0_c = src_cache[sid]
         return pil, z0_c.to(eng.device)
 
@@ -564,58 +553,48 @@ def main():
         t_it = time.time()
         rec: Dict[str, Any] = {"iter": it}
 
-        do_stu = (it > args.warmup_iters) and ((it - args.warmup_iters - 1) % args.student_interval == 0)
+        do_stu = should_run_student(it, args.warmup_iters, args.student_interval)
         if do_stu:
             ch_s = rng.choice(chains)
             pil_s, z0_s = get_source(ch_s)
-            s_stats = run_student_step(
-                eng, opt_stu, ch_s, pil_s, z0_s,
-                num_steps=args.num_steps,
-                cfg_scale=args.cfg_scale,
-                p_pixel_rt=args.p_pixel_rt,
-                vae_id_weight=args.vae_id_weight,
-                grad_clip=args.grad_clip,
-                rng=rng,
+            rec.update(
+                run_student_step(
+                    eng, opt_stu, ch_s, pil_s, z0_s,
+                    num_steps=args.num_steps,
+                    cfg_scale=args.cfg_scale,
+                    p_pixel_rt=args.p_pixel_rt,
+                    vae_id_weight=args.identity_weight,
+                    grad_clip=args.grad_clip,
+                    rng=rng,
+                )
             )
             student_updates += 1
             rec["student_update"] = student_updates
-            rec.update(s_stats)
 
         ch_a = rng.choice(chains)
         pil_a, z0_a = get_source(ch_a)
-        a_stats = run_aux_step(
-            eng, opt_aux, ch_a, pil_a, z0_a,
-            num_steps=args.num_steps,
-            p_pixel_rt=args.p_pixel_rt,
-            grad_clip=args.grad_clip,
-            rng=rng,
+        rec.update(
+            run_aux_step(
+                eng, opt_aux, ch_a, pil_a, z0_a,
+                num_steps=args.num_steps,
+                p_pixel_rt=args.p_pixel_rt,
+                grad_clip=args.grad_clip,
+                rng=rng,
+            )
         )
-        rec.update(a_stats)
         rec["iter_sec"] = round(time.time() - t_it, 2)
         rec["vram_peak_gb"] = round(torch.cuda.max_memory_allocated(eng.device) / 1e9, 2)
-
-        with open(log_path, "a") as lf:
-            lf.write(json.dumps(rec) + "\n")
+        append_jsonl(log_path, rec)
 
         if do_stu or it <= 5 or it % 10 == 0 or it == args.total_iters:
-            elapsed = time.time() - t_start
-            eta = (elapsed / it) * (args.total_iters - it)
-            s_part = (
-                f" | STU#{student_updates:03d} g={rec['dmd_g_abs']:.3f} id={rec['vae_id_loss']:.4f} gn={rec['stu_gn']:.2f}"
-                if do_stu else ""
-            )
-            print(
-                f"[iter {it:03d}/{args.total_iters}] aux={rec['aux_loss']:.4f} aux_gn={rec['aux_gn']:.2f}"
-                f"{s_part} | {rec['iter_sec']:.1f}s/it | peak={rec['vram_peak_gb']:.1f}GB | ETA {eta/60:.1f}m",
-                flush=True,
-            )
+            stu_str = f" | STU#{student_updates:03d} g={rec['dmd_g_abs']:.3f} id={rec['vae_id_loss']:.4f}" if do_stu else ""
+            print(f"[iter {it:03d}/{args.total_iters}] aux={rec['aux_loss']:.4f}{stu_str} | {rec['iter_sec']:.1f}s/it", flush=True)
 
         if do_stu and (student_updates % args.save_every_student == 0):
-            ckpt_p = eng.save_student_lora(out_dir, f"student_step{student_updates:03d}")
-            print(f"  -> Saved Qwen-2511 ForceEdit LoRA: {ckpt_p}", flush=True)
+            print(f"  -> Saved checkpoint: {eng.save_student_lora(out_dir, f'student_step{student_updates:03d}')}", flush=True)
 
     final_p = eng.save_student_lora(out_dir, "final")
-    print(f"\nQwen-2511 ForceEdit training complete! {student_updates} updates in {(time.time()-t_start)/60:.1f}m -> {final_p}", flush=True)
+    print(f"\nTraining complete: {student_updates} student updates in {(time.time() - t_start) / 60:.1f}m -> {final_p}", flush=True)
 
 
 if __name__ == "__main__":

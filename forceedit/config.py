@@ -1,0 +1,49 @@
+"""Typed configuration dataclasses for ForceEdit DSF training and PAB inference."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass
+class PABConfig:
+    """Hyperparameters for Progressive Anchor Blending (PAB)."""
+
+    lambda_anchor: float = 0.90
+    detector: str = "lab"  # "lab" or "latent"
+    de_thresh: float = 8.5
+    min_area_frac: float = 0.0002
+    dilate_px: int = 24
+    feather_px: int = 21
+    tau_lat: float = 0.45
+    edge_weight: float = 0.65
+    global_raw_de_thresh: float = 12.0
+    global_area_thresh: float = 0.55
+    global_med_de_thresh: float = 14.0
+    pixel_roundtrip: bool = True
+
+    def __post_init__(self) -> None:
+        if self.detector not in ("lab", "latent"):
+            raise ValueError(f"Unsupported detector '{self.detector}'; expected 'lab' or 'latent'.")
+        if not 0.0 <= self.lambda_anchor <= 1.0:
+            raise ValueError(f"lambda_anchor must be in [0, 1], got {self.lambda_anchor}.")
+
+
+@dataclass
+class DSFConfig:
+    """Default hyperparameters for Debiased Self-Forcing (DSF) LoRA training."""
+
+    lora_rank: int = 16
+    warmup_iters: int = 5
+    total_iters: int = 380
+    student_interval: int = 5
+    cfg_scale: float = 2.0
+    student_lr: float = 4e-5
+    aux_lr: float = 8e-6
+    weight_decay: float = 0.01
+    grad_clip: float = 10.0
+    p_pixel_rt: float = 0.50
+    identity_weight: float = 0.25
+    adaptive_otsu: bool = True
+    weighted_exit: bool = True
+    save_every_student: int = 25
+    seed: int = 42

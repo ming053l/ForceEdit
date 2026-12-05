@@ -1,48 +1,34 @@
 #!/usr/bin/env python3
-"""Multi-turn editing CLI using ForceEdit (DSF LoRA + PAB) or training-free PAB-only."""
+"""Multi-turn image editing CLI using ForceEdit (DSF LoRA + PAB) or training-free PAB-only."""
 from __future__ import annotations
 
 import argparse
 import json
 from pathlib import Path
+from typing import List
 
 from diffusers import Flux2KleinPipeline
 from PIL import Image
 import torch
 
-from forceedit import ForceEditSession
-from forceedit.engine_flux2 import DEFAULT_STUDENT_MODELS
-from forceedit.metrics import save_turn_strip
-from forceedit.session import load_forceedit_lora
+from forceedit import ForceEditSession, PABConfig, load_forceedit_lora
+from forceedit.flux2 import DEFAULT_STUDENT_MODELS
+from forceedit.image_ops import save_turn_strip
 
 
 def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Run ForceEdit multi-turn image editing.")
     ap.add_argument("--image", required=True, help="Path to source image I_0.")
-    ap.add_argument(
-        "--prompts",
-        nargs="+",
-        default=None,
-        help="Sequential editing instructions (alternative to --chain-json).",
-    )
-    ap.add_argument(
-        "--chain-json",
-        default=None,
-        help="JSON file containing a list of instruction strings or {'turns': [{'instruction': ...}]}.",
-    )
-    ap.add_argument("--out-dir", default="outputs/demo", help="Output directory for frames and contact strip.")
-    ap.add_argument("--backbone", choices=["4b", "9b"], default="4b", help="FLUX.2-klein backbone scale.")
+    ap.add_argument("--prompts", nargs="+", default=None, help="Sequential editing instructions.")
+    ap.add_argument("--chain-json", default=None, help="JSON file of instructions or {'turns': [{'instruction': ...}]}.")
+    ap.add_argument("--out-dir", default="outputs/demo", help="Directory for output frames and strip.jpg.")
+    ap.add_argument("--backbone", choices=["4b", "9b"], default="4b")
     ap.add_argument("--model-id", default=None, help="Optional custom HF repo ID or local path.")
-    ap.add_argument(
-        "--mode",
-        choices=["forceedit", "pab_only", "dsf_only", "vanilla"],
-        default="pab_only",
-        help="Operating mode ('forceedit' requires --lora-path; 'pab_only' is training-free).",
-    )
+    ap.add_argument("--mode", choices=["forceedit", "pab_only", "dsf_only", "vanilla"], default="pab_only")
     ap.add_argument("--lora-path", default=None, help="Path to trained ForceEdit DSF LoRA checkpoint.")
-    ap.add_argument("--lora-scale", type=float, default=0.75, help="DSF LoRA scale (default: 0.75).")
-    ap.add_argument("--lambda-anchor", type=float, default=0.90, help="PAB blending weight (default: 0.90).")
-    ap.add_argument("--detector", choices=["lab", "latent"], default="lab", help="PAB edit-mask detector.")
+    ap.add_argument("--lora-scale", type=float, default=0.75)
+    ap.add_argument("--lambda-anchor", type=float, default=0.90)
+    ap.add_argument("--detector", choices=["lab", "latent"], default="lab")
     ap.add_argument("--width", type=int, default=512)
     ap.add_argument("--height", type=int, default=512)
     ap.add_argument("--steps", type=int, default=4)
@@ -51,7 +37,7 @@ def parse_args() -> argparse.Namespace:
     return ap.parse_args()
 
 
-def load_instructions(args: argparse.Namespace):
+def load_instructions(args: argparse.Namespace) -> List[str]:
     if args.prompts:
         return list(args.prompts)
     if args.chain_json:
@@ -76,17 +62,17 @@ def main() -> None:
             raise ValueError(f"--lora-path is required for --mode {args.mode}.")
         load_forceedit_lora(pipe, args.lora_path, scale=args.lora_scale, fuse=True)
 
-    lambda_anchor = args.lambda_anchor if args.mode in ("forceedit", "pab_only") else 0.0
-    src_pil = Image.open(args.image).convert("RGB")
-
-    session = ForceEditSession(
-        pipe=pipe,
-        source_pil=src_pil,
-        width=args.width,
-        height=args.height,
-        lambda_anchor=lambda_anchor,
+    pab_cfg = PABConfig(
+        lambda_anchor=args.lambda_anchor if args.mode in ("forceedit", "pab_only") else 0.0,
         detector=args.detector,
         pixel_roundtrip=True,
+    )
+    session = ForceEditSession(
+        pipe=pipe,
+        source_pil=Image.open(args.image).convert("RGB"),
+        width=args.width,
+        height=args.height,
+        pab_config=pab_cfg,
     )
     frames = session.run_chain(instructions, num_inference_steps=args.steps, seed=args.seed)
 
@@ -95,7 +81,7 @@ def main() -> None:
     for idx, frame in enumerate(frames):
         frame.save(out_dir / f"turn_{idx:02d}.png")
 
-    labels = ["Source (T0)"] + [f"T{i+1}: {inst}" for i, inst in enumerate(instructions)]
+    labels = ["Source (T0)"] + [f"T{i + 1}: {inst}" for i, inst in enumerate(instructions)]
     save_turn_strip(frames, labels, out_dir / "strip.jpg")
     print(f"Saved {len(frames)} frames and strip.jpg to {out_dir}")
     if session.reset_turns:
