@@ -35,7 +35,7 @@ Chain 15–30 sequential image edits without color drift, neon over-saturation, 
 
 | Capability | What ForceEdit Does |
 |---|---|
-| 🎯 **Eliminates teacher color bias** | Subtracts uniform CFG darkening/cooling strictly over untouched tokens (median or adaptive 1D Otsu) with no paired edit targets |
+| 🎯 **Eliminates teacher color bias** | Subtracts uniform CFG darkening/cooling strictly over unedited tokens (median or adaptive 1D Otsu) with no paired edit targets |
 | 🔁 **Pixel-space re-encoding resilience** | Trains directly on decoded, 8-bit quantized, re-encoded rollouts (PNG & lossy JPEG-90 robust) |
 | ⚓ **Progressive Anchor Blending (PAB)** | Blends an evolving progressive anchor *before* denoising at $O(1)$ token cost: deletions stay gone, seams harmonize via self-attention |
 | 🔄 **Automatic global reset** | Detects scene-wide relighting, style transfers, and background replacements and resets the anchor cleanly |
@@ -134,7 +134,7 @@ python scripts/infer.py \
 
 Viewing multi-turn editing as an autoregressive process reveals two orthogonal failures at different levels: **operator-level error accumulation** (codec residuals plus uniform CFG teacher color bias compounding linearly across turns) and **state-level anchoring conflict** (static source conditioning resurrecting removed objects and stalling global edits).
 
-- **Training — Debiased Self-Forcing (DSF)** (`forceedit/debias.py`, `scripts/train_*.py`): Runs pixel-space re-encoded multi-turn rollouts from the clean origin $z_0$, queries an origin-conditioned guided teacher and auxiliary critic at a randomly sampled denoising exit step $s$, and subtracts the uniform teacher shift estimated strictly over untouched tokens (median or adaptive 1D Otsu). A compact rank-16 LoRA adapts with minimal data and compute (<1.5 GPU-hours) and merges directly into the base weights $\theta^\star$ at zero inference overhead.
+- **Training — Debiased Self-Forcing (DSF)** (`forceedit/debias.py`, `scripts/train_*.py`): Runs pixel-space re-encoded multi-turn rollouts from the clean origin $z_0$, queries an origin-conditioned guided teacher and auxiliary critic at a randomly sampled denoising exit step $s$, and subtracts the uniform teacher shift estimated strictly over unedited tokens (median or adaptive 1D Otsu). A compact rank-16 LoRA adapts with minimal data and compute (<1.5 GPU-hours) and merges directly into the base weights $\theta^\star$ at zero inference overhead.
 - **Inference — Progressive Anchor Blending (PAB)** (`forceedit/pab.py`, `forceedit/session.py`): Maintains a progressive anchor initialized at $z_0$. Before each turn, PAB blends the anchor into the single conditioning state ($\lambda_{\text{anchor}} = 0.90$, zero extra transformer tokens) so self-attention harmonizes seams; afterward, a drift-invariant edit mask (CIE Lab or zero-decode latent RMS+Sobel) commits newly edited tokens, while a global reset gate refreshes the anchor cleanly on scene-wide edits.
 
 <p align="center"><img src="docs/toy_dynamics.png" width="900" alt="Autoregressive drift diagnosis: Vanilla over-saturation vs Source conditioning resurrection vs ForceEdit"></p>
