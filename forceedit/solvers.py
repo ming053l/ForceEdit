@@ -3,7 +3,8 @@
 Implements:
   - First-order Euler (`solver="euler"`, default for exact paper reproduction).
   - Second-order variable-step Adams-Bashforth (`solver="ab2"`): reuses `v_{k-1}` at zero extra
-    NFE for O(h^3) local accuracy (exact on quadratic trajectories over non-uniform sigma schedules).
+    NFE for O(h^3) local accuracy on smooth continuous-flow models (20-50 steps). Note: few-step
+    distilled Euler checkpoints (e.g., 4-step FLUX.2-klein) should keep `solver="euler"`.
   - Curvature-based adaptive early stopping (`early_stop_tol > 0`): halts when successive 1-step
     clean estimates `x0_hat^(k) = x_k - sigma_k * v_k` converge within relative RMS tolerance.
 """

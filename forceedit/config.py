@@ -58,7 +58,7 @@ class DSFConfig:
     adaptive_otsu: bool = True
     affine_debias_strength: float = 0.0  # 0.0 = 1st-order DC debias; >0 adds 2nd-order std matching
     keep_noise_std: float = 0.0  # >0 enables contractive Jacobian-Frobenius keep regularization
-    batch_cfg: bool = True  # Single batched [cond, uncond] teacher forward pass
+    batch_cfg: bool = False  # Optional batched [cond, uncond] teacher pass (useful at microbatch=1)
     rollout_reuse_steps: int = 1  # >1 reuses frozen-student rollouts across consecutive aux steps
     weighted_exit: bool = True
     save_every_student: int = 25

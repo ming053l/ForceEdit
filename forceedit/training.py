@@ -69,7 +69,7 @@ def add_common_dsf_args(
     parser.add_argument("--identity-weight", type=float, default=cfg.identity_weight)
     parser.add_argument("--affine-debias-strength", type=float, default=cfg.affine_debias_strength)
     parser.add_argument("--keep-noise-std", type=float, default=cfg.keep_noise_std)
-    parser.add_argument("--no-batch-cfg", dest="batch_cfg", action="store_false", default=cfg.batch_cfg)
+    parser.add_argument("--batch-cfg", action="store_true", default=cfg.batch_cfg)
     parser.add_argument("--rollout-reuse-steps", type=int, default=cfg.rollout_reuse_steps)
     parser.add_argument("--save-every-student", type=int, default=cfg.save_every_student)
     parser.add_argument("--seed", type=int, default=cfg.seed)
