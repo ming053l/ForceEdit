@@ -225,7 +225,7 @@ ForceEdit/
 Run the unit test suite:
 
 ```bash
-python -m unittest discover -s tests -v
+PYTHONPATH=. python tests/test_core.py
 ```
 
 ---
