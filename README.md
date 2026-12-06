@@ -15,6 +15,7 @@
 <p align="center">
   <a href="https://ming053l.github.io/ForceEdit/"><img src="https://img.shields.io/badge/Project-Page-1D5B9E" alt="Project Page"></a>
   <a href="https://github.com/ming053l/ForceEdit"><img src="https://img.shields.io/badge/Code-GitHub-24292e" alt="GitHub Code"></a>
+  <a href="https://huggingface.co/ming0531/ForceEdit"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Weights-ForceEdit-FFD21E" alt="Hugging Face Weights"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue" alt="Apache-2.0 License"></a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/PyTorch-2.4%2B-ee4c2c" alt="PyTorch 2.4+">
@@ -51,7 +52,7 @@ Chain 15–1,000 sequential image edits without color drift, neon over-saturatio
 - ✅ Core `forceedit` package (DSF debiasing, Lab & zero-decode latent PAB, dual-encoder anchor sync, drop-in `ForceEditSession`)
 - ✅ Multi-backbone DSF LoRA trainers (`FLUX.2-klein-4B/9B`, `Qwen-Image-Edit-2511`, `SenseNova-U1.5-8B-MoT`)
 - ✅ Training-free baselines (`Emu Edit`, `VAE-LFA`, `FreqEdit`) and unit test suite (`tests/test_core.py`)
-- ⏳ Pretrained ForceEdit DSF LoRA weights on Hugging Face Hub
+- ✅ Pretrained ForceEdit DSF LoRA weights on [Hugging Face Hub (`ming0531/ForceEdit`)](https://huggingface.co/ming0531/ForceEdit) (`FLUX.2-klein-4B/9B`, `Qwen-Image-Edit-2511`, `SenseNova-U1.5-8B-MoT`)
 
 ---
 
