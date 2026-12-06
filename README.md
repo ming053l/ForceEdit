@@ -48,7 +48,7 @@ Chain 15–1,000 sequential image edits without color drift, neon over-saturatio
 
 ### Release Checklist
 
-- ✅ Core `forceedit` package (DSF debiasing, Lab & zero-decode latent PAB, dual-encoder canvas sync, drop-in `ForceEditSession`)
+- ✅ Core `forceedit` package (DSF debiasing, Lab & zero-decode latent PAB, dual-encoder anchor sync, drop-in `ForceEditSession`)
 - ✅ Multi-backbone DSF LoRA trainers (`FLUX.2-klein-4B/9B`, `Qwen-Image-Edit-2511`, `SenseNova-U1.5-8B-MoT`)
 - ✅ Training-free baselines (`Emu Edit`, `VAE-LFA`, `FreqEdit`) and unit test suite (`tests/test_core.py`)
 - ⏳ Pretrained ForceEdit DSF LoRA weights on Hugging Face Hub
