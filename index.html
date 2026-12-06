@@ -299,10 +299,10 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
         </a>
       </div>
       <div class="stats">
-        <div><b>51–78%</b><span>lower 15-turn LPIPS drift across 4 backbones</span></div>
-        <div><b>+12.7 dB</b><span>Turn-10 Add &amp; Preserve PSNR (45× lower DINO)</span></div>
-        <div><b>1.02×</b><span>vanilla latency · 6.6–23× faster</span></div>
-        <div><b>&lt;1.5 h</b><span>single-GPU LoRA · zero paired targets</span></div>
+        <div><b>51–86%</b><span>lower 15-turn LPIPS drift across 4 backbones</span></div>
+        <div><b>+12.7–13.0 dB</b><span>Turn-10 Add &amp; Preserve PSNR (24–45× lower DINO)</span></div>
+        <div><b>1.02×</b><span>vanilla latency · 5.4–20× faster</span></div>
+        <div><b>1,000 turns</b><span>stable progression · &lt;1.5 h LoRA</span></div>
       </div>
     </div>
     <div class="hero-media">
@@ -328,13 +328,13 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   <span>Progressive Anchor Blending at O(1) token cost</span>
   <span>Deletions stay permanently gone</span>
   <span>Automatic global-edit reset</span>
-  <span>4–8 steps · 0.91–1.32 s per turn</span>
+  <span>4–8 steps · 0.70–1.46 s per turn</span>
   <span>Latent, dual-encoder &amp; VAE-free backbones</span>
   <span>Debiased Self-Forcing removes CFG color bias</span>
   <span>Progressive Anchor Blending at O(1) token cost</span>
   <span>Deletions stay permanently gone</span>
   <span>Automatic global-edit reset</span>
-  <span>4–8 steps · 0.91–1.32 s per turn</span>
+  <span>4–8 steps · 0.70–1.46 s per turn</span>
   <span>Latent, dual-encoder &amp; VAE-free backbones</span>
 </div></div>
 
@@ -353,7 +353,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
           <li><b>Linear color drift under pixel-space re-encoding.</b> Decoding, 8-bit quantization, and re-encoding inject codec residuals each turn, while CFG-guided teachers impart a constant-sign darkening/cooling offset that compounds linearly into neon over-saturation by Turn 15.</li>
           <li><b>Static source conditioning fights edits.</b> Feeding the source image back into attention halts background drift, yet pulls edited regions back toward the source—resurrecting deleted objects by Turn 3 and stalling global edits.</li>
           <li><b>Post-hoc filters break under complex edits.</b> Pixel copying (Emu Edit) leaves halos and over-saturated edits; global latent EMA (VAE-LFA) washes out intended colors; high-frequency wavelet injection (FreqEdit) misses low-frequency color casts.</li>
-          <li><b>Rollout tuning &amp; video priors are slow and unanchored.</b> MT-OPSD (30 steps), TailSteer (50 steps), and 10M-video VINCIE-3B (50 steps) run 6.6–23× slower while leaving teacher bias unremoved or compounding re-encoded history.</li>
+          <li><b>Rollout tuning &amp; video priors are slow and unanchored.</b> MT-OPSD (30 steps), TailSteer (50 steps), and 10M-video VINCIE-3B (50 steps) run 5.4–20× slower while leaving teacher bias unremoved or compounding re-encoded history.</li>
         </ul>
       </div>
     </div>
@@ -444,11 +444,12 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
     </div>
     <div class="rclock"><span class="rl">Elapsed</span><b id="rClock">0.0 s</b></div>
     <div class="lanes">
-      <div class="lane ours" data-turn="1.13"><div class="ln"><b>ForceEdit (Klein-9B, 4 steps)</b><span>1.13 s / turn · 1.0× vanilla · &lt;1.5 GPU-h LoRA</span></div><div class="lt"><i></i></div><div class="lc"></div></div>
-      <div class="lane" data-turn="6.00"><div class="ln"><b>TailSteer (SenseNova, 50 steps)</b><span>6.00 s / turn · 6.6× slower · full DiT (8×H100)</span></div><div class="lt"><i></i></div><div class="lc"></div></div>
-      <div class="lane" data-turn="14.34"><div class="ln"><b>MT-OPSD (Klein-9B, 30 steps)</b><span>14.34 s / turn · 12.7× slower · 333 MB LoRA</span></div><div class="lt"><i></i></div><div class="lc"></div></div>
-      <div class="lane" data-turn="26.02"><div class="ln"><b>TailSteer (Klein-9B, 50 steps)</b><span>26.02 s / turn · 23.0× slower · full DiT (8×H100)</span></div><div class="lt"><i></i></div><div class="lc"></div></div>
-      <div class="lane" data-turn="26.90"><div class="ln"><b>VINCIE-3B (Video-prior, 50 steps)</b><span>26.90 s / turn · &gt;20× slower · 10M videos</span></div><div class="lt"><i></i></div><div class="lc"></div></div>
+      <div class="lane ours" data-turn="1.00"><div class="ln"><b>ForceEdit (Klein-9B, 4 steps)</b><span>1.00 s / turn · 1.0× · &lt;1.5 GPU-h LoRA (100t avg)</span></div><div class="lt"><i></i></div><div class="lc"></div></div>
+      <div class="lane" data-turn="1.33"><div class="ln"><b>MT Forcing (SenseNova, 8 steps)</b><span>1.33 s / turn · 1.2× vs. ForceNova · 35 GB + 8-img KV (100t)</span></div><div class="lt"><i></i></div><div class="lc"></div></div>
+      <div class="lane" data-turn="5.91"><div class="ln"><b>TailSteer (SenseNova, 50 steps)</b><span>5.91 s / turn · 5.4× slower · full DiT (8×H100, 100t)</span></div><div class="lt"><i></i></div><div class="lc"></div></div>
+      <div class="lane" data-turn="14.30"><div class="ln"><b>MT-OPSD (Klein-9B, 30 steps)</b><span>14.30 s / turn · 14.3× slower · 333 MB LoRA (30t)</span></div><div class="lt"><i></i></div><div class="lc"></div></div>
+      <div class="lane" data-turn="19.68"><div class="ln"><b>TailSteer (Klein-9B, 50 steps)</b><span>19.68 s / turn · 19.7× slower · full DiT (8×H100, 30t)</span></div><div class="lt"><i></i></div><div class="lc"></div></div>
+      <div class="lane" data-turn="26.40"><div class="ln"><b>VINCIE-3B (Video-prior, 50 steps)</b><span>26.40 s / turn · &gt;18× slower (49.1 s at T30) · 10M videos</span></div><div class="lt"><i></i></div><div class="lc"></div></div>
     </div>
     <p class="note">Simulated directly from measured per-turn wall-clock times in Table 4 of the paper. Each bar tracks the active turn; the readout on the right counts completed turns (up to 15).</p>
   </div>
@@ -477,7 +478,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
         <button type="button" data-fig="toy" aria-pressed="false">Drift Diagnosis (Fig. 1)</button>
         <button type="button" data-fig="qual" aria-pressed="false">15-Turn Grid (Fig. 3)</button>
         <button type="button" data-fig="ap" aria-pressed="false">Add &amp; Preserve (Fig. 4)</button>
-        <button type="button" data-fig="teaser30" aria-pressed="false">30-Turn Stress (Fig. 5)</button>
+        <button type="button" data-fig="teaser30" aria-pressed="false">1,000-Turn Stress (Fig. 5)</button>
       </div>
     </div>
     <div class="fig"><img id="figImg" src="assets/figs/overview.jpg" alt="ForceEdit architecture overview" loading="lazy"/></div>
@@ -486,7 +487,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 
   <div class="card" style="margin-top:22px">
     <h3>Abstract</h3>
-    <p style="margin-top:8px;color:var(--ink-2);font-size:15px;line-height:1.68;text-wrap:pretty">Recent advances in few-step rectified-flow MMDiTs have enabled fast, high-fidelity instruction-based image editing. However, current editors struggle to maintain visual fidelity over multi-turn sessions, where repeated pixel-space re-encoding and the guided teacher's uniform color bias accumulate into severe color shifts and over-saturation. Conditioning every turn on the source image mitigates background drift, yet it introduces a competing prior that resurrects deleted objects and resists global edits. Through an autoregressive analysis of multi-turn editing, we show that these two failures arise at distinct levels (operator-level error accumulation versus state-level anchoring conflict) and therefore require separate remedies. Building on this insight, we propose ForceEdit, a lightweight, backbone-agnostic framework that decouples training-time operator correction from inference-time progressive anchoring. Specifically, ForceEdit combines Debiased Self-Forcing (DSF), which adapts a compact LoRA on pixel-space re-encoded rollouts while subtracting unedited-region teacher color bias, with Progressive Anchor Blending (PAB), which mixes a progressive anchor into the conditioning stream at zero extra token cost and resets cleanly on global edits. Extensive zero-shot experiments across four architectures spanning latent, dual-encoder, and VAE-free editors show that ForceEdit cuts 15-turn LPIPS drift by 51–78% and lifts 10-turn Add &amp; Preserve PSNR by +12.7 dB without degrading edit adherence. Unlike rollout-tuned and video-prior editors that require 30–50 steps, video pretraining, or growing histories, ForceEdit trains in under 1.5 GPU-hours and runs at near-vanilla latency (1.02×), outperforming them at 6.6–23× speed.</p>
+    <p style="margin-top:8px;color:var(--ink-2);font-size:15px;line-height:1.68;text-wrap:pretty">Recent advances in few-step rectified-flow MMDiTs have enabled fast, high-fidelity instruction-based image editing. However, current editors struggle to maintain visual fidelity over multi-turn sessions, where repeated pixel-space re-encoding and the guided teacher's uniform color bias accumulate into severe color shifts and over-saturation. Conditioning every turn on the source image mitigates background drift, yet it introduces a competing prior that resurrects deleted objects and resists global edits. Through an autoregressive analysis of multi-turn editing, we show that these two failures arise at distinct levels (operator-level error accumulation versus state-level anchoring conflict) and therefore require separate remedies. Building on this insight, we propose ForceEdit, a lightweight, backbone-agnostic framework that decouples training-time operator correction from inference-time progressive anchoring. Specifically, ForceEdit combines Debiased Self-Forcing (DSF), which adapts a compact LoRA on pixel-space re-encoded rollouts while subtracting unedited-region teacher color bias, with Progressive Anchor Blending (PAB), which mixes a progressive anchor into the conditioning stream at zero extra token cost and resets cleanly on global edits. Extensive zero-shot experiments across four architectures spanning latent, dual-encoder, and VAE-free editors show that ForceEdit cuts 15-turn LPIPS drift by 51–86% and lifts 10-turn Add &amp; Preserve PSNR by +12.7–13.0 dB without degrading edit adherence. Unlike rollout-tuned and video-prior editors that require 30–50 steps, video pretraining, or growing histories, ForceEdit trains in under 1.5 GPU-hours and runs at near-vanilla latency (1.02×), outperforming them at 5.4–20× speed.</p>
   </div>
 </div>
 </section>
@@ -500,8 +501,8 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   </div>
 
   <div class="card" style="margin-bottom:22px">
-    <h3>Per-turn latency on LME-Local-15 (512×512, one RTX PRO 6000)</h3>
-    <p class="note" style="margin:4px 0 16px">Lower is faster. ForceEdit runs at 4–8 steps with zero extra transformer tokens, outpacing 30–50-step rollout-tuned and video-prior baselines by 6.6–23.0×.</p>
+    <h3>Per-turn latency over 30–100 turns (512×512, one RTX PRO 6000)</h3>
+    <p class="note" style="margin:4px 0 16px">Lower is faster. ForceEdit runs at 4–8 steps with O(1) zero-KV state, outpacing saturated 8-image KV MT Forcing (1.2×) and 30–50-step rollout-tuned / video-prior baselines by 5.4–20×.</p>
     <div class="chart" id="latChart"></div>
   </div>
 
@@ -540,8 +541,10 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 
         <tr class="group"><td colspan="11">SenseNova-U1.5-8B-MoT (VAE-Free Unified Editor, 8 steps) &amp; VINCIE-3B (Video Prior, 50 steps)</td></tr>
         <tr><td>Vanilla (SenseNova)</td><td>8</td><td>29.47</td><td>0.0496</td><td>3.73</td><td>0.4695</td><td>4.14</td><td>2.95</td><td>0.4700</td><td>0.6457</td><td>4.90</td></tr>
+        <tr><td>Emu Edit (SenseNova, CVPR 2024)</td><td>8</td><td>36.64</td><td>0.0117</td><td class="best">0.62</td><td>0.3260</td><td>4.44</td><td>3.65</td><td>0.4604</td><td>0.6102</td><td class="best">4.95</td></tr>
         <tr><td>TailSteer (arXiv 2026, 50-step full)</td><td>50</td><td>27.06</td><td>0.0910</td><td>5.24</td><td>0.6134</td><td>2.97</td><td>2.05</td><td>0.5385</td><td>0.6758</td><td>4.65</td></tr>
-        <tr class="ours"><td>ForceEdit (SenseNova, Ours)</td><td>8</td><td>33.56</td><td class="best">0.0202</td><td class="best">2.16</td><td class="best">0.3213</td><td class="best">4.51</td><td class="best">3.65</td><td class="best">0.4486</td><td class="best">0.6161</td><td>4.75</td></tr>
+        <tr><td>MT Forcing (arXiv 2026, 8-step full + FIFO8 KV)</td><td>8</td><td>25.39</td><td>0.0824</td><td>4.55</td><td class="best">0.2956</td><td>4.34</td><td>3.50</td><td class="best">0.3531</td><td class="best">0.5847</td><td>4.55</td></tr>
+        <tr class="ours"><td>ForceEdit (SenseNova, Ours)</td><td>8</td><td class="best">39.83</td><td class="best">0.0071</td><td>1.15</td><td>0.3019</td><td class="best">4.52</td><td class="best">3.70</td><td>0.3890</td><td>0.6188</td><td class="best">4.95</td></tr>
         <tr><td>VINCIE-3B (ICLR 2026, 50 steps)</td><td>50</td><td>28.02</td><td>0.0711</td><td>4.94</td><td>0.5022</td><td>2.56</td><td>2.20</td><td>0.4337</td><td>0.7414</td><td>4.45</td></tr>
       </tbody>
     </table>
@@ -560,16 +563,19 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
       </thead>
       <tbody>
         <tr><td>Vanilla</td><td>4</td><td>20.58</td><td>0.188</td><td>16.13</td><td>0.447</td><td>0.403</td><td>21.45</td><td>0.2329</td><td>3.09</td><td>10.20%</td></tr>
-        <tr><td>FreqEdit (CVPR 2026)</td><td>4</td><td>20.69</td><td>0.185</td><td>16.19</td><td>0.447</td><td>0.406</td><td>21.36</td><td>0.2345</td><td>3.04</td><td>10.00%</td></tr>
-        <tr><td>VAE-LFA (arXiv 2026)</td><td>4</td><td>22.64</td><td>0.156</td><td>18.95</td><td>0.575</td><td>0.324</td><td>13.39</td><td>0.2235</td><td>3.17</td><td>10.20%</td></tr>
         <tr><td>Emu Edit (CVPR 2024)</td><td>4</td><td>27.66</td><td>0.053</td><td>24.55</td><td>0.890</td><td>0.089</td><td class="best">4.70</td><td>0.0370</td><td>3.74</td><td>10.20%</td></tr>
-        <tr><td>w/o Color-Bias Removal</td><td>4</td><td>21.56</td><td>0.164</td><td>16.73</td><td>0.476</td><td>0.390</td><td>19.09</td><td>0.1800</td><td>3.22</td><td class="best">10.50%</td></tr>
+        <tr><td>VAE-LFA (arXiv 2026)</td><td>4</td><td>22.64</td><td>0.156</td><td>18.95</td><td>0.575</td><td>0.324</td><td>13.39</td><td>0.2235</td><td>3.16</td><td>10.20%</td></tr>
+        <tr><td>FreqEdit (CVPR 2026)</td><td>4</td><td>20.69</td><td>0.185</td><td>16.19</td><td>0.447</td><td>0.406</td><td>21.36</td><td>0.2345</td><td>3.04</td><td>10.00%</td></tr>
+        <tr><td>ConsLoRA (2026)</td><td>4</td><td>20.44</td><td>0.177</td><td>16.09</td><td>0.476</td><td>0.367</td><td>20.62</td><td>0.2189</td><td>3.31</td><td>9.90%</td></tr>
+        <tr><td>MT-OPSD (arXiv 2026, 30-step LoRA)</td><td>30</td><td>20.29</td><td>0.239</td><td>16.00</td><td>0.511</td><td>0.518</td><td>22.02</td><td>0.2896</td><td>2.86</td><td class="best">10.70%</td></tr>
+        <tr><td>w/o Color-Bias Removal</td><td>4</td><td>21.56</td><td>0.164</td><td>16.73</td><td>0.476</td><td>0.390</td><td>19.09</td><td>0.1800</td><td>3.22</td><td>10.50%</td></tr>
+        <tr><td>w/o Rollout (E=1)</td><td>4</td><td>21.47</td><td>0.152</td><td>16.90</td><td>0.502</td><td>0.343</td><td>20.11</td><td>0.1902</td><td>3.20</td><td>10.20%</td></tr>
         <tr><td>DSF only (few-shot)</td><td>4</td><td>21.04</td><td>0.159</td><td>16.19</td><td>0.485</td><td>0.372</td><td>21.00</td><td>0.1799</td><td>3.17</td><td>10.20%</td></tr>
         <tr><td>PAB only (training-free)</td><td>4</td><td>28.37</td><td>0.036</td><td>28.03</td><td>0.892</td><td>0.036</td><td>5.36</td><td>0.0076</td><td>3.84</td><td>10.20%</td></tr>
         <tr class="ours"><td>ForceEdit (Full, Ours)</td><td>4</td><td class="best">29.06</td><td class="best">0.028</td><td class="best">28.83</td><td class="best">0.907</td><td class="best">0.029</td><td>4.89</td><td class="best">0.0052</td><td class="best">3.85</td><td>10.20%</td></tr>
       </tbody>
     </table>
-    <p class="note">Outside-box preservation and inside-box Cumulative Object Accuracy (COA@10) across 100 images × 10 sequential additions with pixel-space re-encoding.</p>
+    <p class="note">Outside-box preservation and inside-box COA@10 across 100 images × 10 sequential additions. On SenseNova-U1.5-8B-MoT, ForceEdit similarly reaches #1 Turn-10 PSNR (29.15 dB, +13.0 dB over vanilla and +3.0 dB over MT Forcing), 0.877 SSIM, 0.087 LPIPS, and 0.0124 DINOv2 at 78.0% COA@10 (vs. MT Forcing's 10.1% COA@10).</p>
   </div>
 </div>
 </section>
@@ -849,23 +855,24 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   var FIGS = {
     overview:['assets/figs/overview.jpg','Figure 2: ForceEdit decouples (a) training-time Debiased Self-Forcing on pixel-space re-encoded rollouts from (b) inference-time Progressive Anchor Blending at zero extra token cost.'],
     toy:['assets/figs/toy_dynamics.jpg','Figure 1: Autoregressive drift diagnosis comparing (a) vanilla pixel re-encoding + color bias, (b) static source conditioning resurrecting removed objects, and (c) ForceEdit.'],
-    qual:['assets/figs/qual_grid.jpg','Figure 3: Four unseen LME-Local-15 scenes through Turn 15 across FLUX.2-klein-4B, Qwen-Image-Edit-2511, VINCIE-3B, and training-free filters.'],
-    ap:['assets/figs/add_preserve.jpg','Figure 4: Turn-by-turn Add & Preserve trajectories across 100 images × 10 cumulative edits on FLUX.2-klein-9B (±1 SE).'],
-    teaser30:['assets/figs/teaser_30turn.jpg','Figure 5: 30-turn stress test with 5 cumulative edits and 25 keep turns under pixel-space re-encoding on FLUX.2-klein-4B.']
+    qual:['assets/figs/qual_grid.jpg','Figure 3: Three unseen LME-Local-15 scenes through Turn 15 across FLUX.2-klein-4B, Qwen-Image-Edit-2511, VINCIE-3B, and training-free filters.'],
+    ap:['assets/figs/add_preserve.jpg','Figure 4: Turn-by-turn Add & Preserve trajectories across 100 images × 10 cumulative edits on FLUX.2-klein-9B and SenseNova-U1.5-8B-MoT (±1 SE). ForceEdit holds a flat #1 plateau on both backbones.'],
+    teaser30:['assets/figs/teaser_30turn.jpg','Figure 5: 1,000-turn ultra-long stress test on SenseNova-U1.5-8B-MoT (5 cumulative edits + 970 keep turns). Only ForceEdit preserves every edit, true burgundy coat tone, and crisp eyeglasses cleanly through Turn 1,000.']
   };
   function showFig(k){ $('#figImg').src=FIGS[k][0]; $('#figNote').textContent=FIGS[k][1]; }
   tabs('data-fig', showFig); showFig('overview');
 
-  // Horizontal latency bar chart
+  // Horizontal latency bar chart (30-100 turns, RTX PRO 6000)
   var LAT = [
-    ['ForceEdit (SenseNova)', 0.91, '0.91 s · 1.0×', true],
-    ['ForceEdit (Klein-9B)', 1.13, '1.13 s · 1.0×', true],
-    ['ForceEdit (Qwen-2511)', 1.32, '1.32 s · 1.0×', true],
-    ['TailSteer (SenseNova)', 6.00, '6.00 s · 6.6×', false],
-    ['MT-OPSD (Klein-9B)', 14.34, '14.34 s · 12.7×', false],
-    ['MT-OPSD (Qwen-2511)', 17.94, '17.94 s · 13.6×', false],
-    ['TailSteer (Klein-9B)', 26.02, '26.02 s · 23.0×', false],
-    ['VINCIE-3B (Video)', 26.90, '26.90 s · >20×', false]
+    ['ForceEdit (Klein-9B)', 1.00, '1.00 s · 1.0× (100t)', true],
+    ['ForceEdit (SenseNova)', 1.09, '1.09 s · 1.0× (100t)', true],
+    ['MT Forcing (SenseNova)', 1.33, '1.33 s · 1.2× (100t, FIFO8)', false],
+    ['ForceEdit (Qwen-2511)', 1.46, '1.46 s · 1.0× (100t)', true],
+    ['TailSteer (SenseNova)', 5.91, '5.91 s · 5.4× (100t)', false],
+    ['MT-OPSD (Klein-9B)', 14.30, '14.30 s · 14.3× (30t)', false],
+    ['MT-OPSD (Qwen-2511)', 17.77, '17.77 s · 12.2× (30t)', false],
+    ['TailSteer (Klein-9B)', 19.68, '19.68 s · 19.7× (30t)', false],
+    ['VINCIE-3B (Video)', 26.40, '26.40 s · >18× (30t, 49.1 s @ T30)', false]
   ];
   var lc=$('#latChart'), maxL=28;
   LAT.forEach(function(r){
