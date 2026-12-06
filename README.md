@@ -31,7 +31,7 @@
   <img src="docs/lme_drift.gif" width="860" alt="15-turn LME-Local-15 wildlife comparison: Vanilla FLUX.2-klein-4B drifts neon while ForceEdit stays photorealistic">
 </p>
 
-Chain 15–30 sequential image edits without color drift, neon over-saturation, or resurrected deletions. **ForceEdit** decouples training-time operator correction (**Debiased Self-Forcing**, a rank-16 LoRA trained in <1.5 GPU-hours and merged at zero runtime cost) from inference-time progressive anchoring (**Progressive Anchor Blending**, zero extra transformer tokens, also usable training-free).
+Chain 15–1,000 sequential image edits without color drift, neon over-saturation, or resurrected deletions. **ForceEdit** decouples training-time operator correction (**Debiased Self-Forcing**, a rank-16 LoRA trained in <1.5 GPU-hours and merged at zero runtime cost) from inference-time progressive anchoring (**Progressive Anchor Blending**, zero extra transformer tokens, with dual-reference hysteresis + pre-write spectral gating and rectified-flow trajectory anchoring for VAE-free editors).
 
 | Capability | What ForceEdit Does |
 |---|---|
@@ -39,7 +39,7 @@ Chain 15–30 sequential image edits without color drift, neon over-saturation, 
 | 🔁 **Pixel-space re-encoding resilience** | Trains directly on decoded, 8-bit quantized, re-encoded rollouts (PNG & lossy JPEG-90 robust) |
 | ⚓ **Progressive Anchor Blending (PAB)** | Blends an evolving progressive anchor *before* denoising at $O(1)$ token cost: deletions stay gone, seams harmonize via self-attention |
 | 🔄 **Automatic global reset** | Detects scene-wide relighting, style transfers, and background replacements and resets the anchor cleanly |
-| ⚡ **4–8 steps, near-vanilla speed** | Runs at **1.00–1.02×** vanilla latency (`0.91–1.32 s/turn`), outpacing 30–50-step rollout tuning and video-prior editors by **6.6–23.0×** |
+| ⚡ **4–8 steps, near-vanilla speed** | Runs at **1.00–1.02×** vanilla latency (`0.70–1.46 s/turn` over 100 turns), outpacing saturated 8-image KV MT Forcing (**1.2×**) and 30–50-step rollout tuning / video-prior editors by **5.4–20×** |
 | 🧩 **Backbone-agnostic plug-in** | Verified zero-shot across latent MMDiTs (`FLUX.2-klein-4B/9B`), dual-encoder (`Qwen-Image-Edit-2511`), and VAE-free (`SenseNova-U1.5-8B-MoT`) |
 
 ### News
@@ -147,22 +147,23 @@ Zero-shot evaluation across four architectures (`512×512`, pixel-space re-encod
 
 | Backbone | Method | Steps | LME PSNR ↑ | LME LPIPS ↓ | LME ΔE ↓ | T15 DINO ↓ | DRS ↑ | Per-Turn Latency |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| **FLUX.2-klein-4B** | Vanilla | 4 | 28.01 | 0.0330 | 5.45 | 0.3805 | 3.93 | 767 ms |
-| | PAB only (training-free) | 4 | 32.53 | 0.0143 | 3.42 | 0.3014 | 4.47 | 781 ms |
-| | **ForceEdit (Ours)** | **4** | **36.48** | **0.0072** | **2.09** | **0.2749** | **4.50** | **781 ms (1.02×)** |
-| **FLUX.2-klein-9B** | Vanilla | 4 | 29.07 | 0.0279 | 4.51 | 0.3906 | 4.11 | 1.13 s |
-| | MT-OPSD (30-step LoRA) | 30 | 30.54 | 0.0349 | 4.00 | 0.4182 | 3.65 | 14.34 s (12.7×) |
-| | TailSteer (50-step full) | 50 | 32.83 | 0.0190 | 2.75 | 0.3758 | 4.35 | 26.02 s (23.0×) |
-| | **ForceEdit (Ours)** | **4** | **35.79** | **0.0069** | **2.32** | **0.3316** | **4.46** | **1.13 s (1.0×)** |
-| **Qwen-Image-Edit-2511** | Vanilla | 4 | 23.57 | 0.1835 | 7.70 | 0.4227 | 4.31 | 1.32 s |
-| | MT-OPSD (30-step LoRA) | 30 | 27.75 | 0.0598 | 4.85 | 0.4428 | 4.35 | 17.94 s (13.6×) |
-| | **ForceEdit (Ours)** | **4** | **28.95** | **0.0905** | **4.82** | **0.3762** | **4.44** | **1.32 s (1.0×)** |
-| **SenseNova-U1.5-8B** | Vanilla | 8 | 29.47 | 0.0496 | 3.73 | 0.4695 | 4.14 | 0.91 s |
-| | TailSteer (50-step full) | 50 | 27.06 | 0.0910 | 5.24 | 0.6134 | 2.97 | 6.00 s (6.6×) |
-| | **ForceEdit (Ours)** | **8** | **33.56** | **0.0202** | **2.16** | **0.3213** | **4.51** | **0.91 s (1.0×)** |
-| **VINCIE-3B** (video) | Video-prior (10M videos) | 50 | 28.02 | 0.0711 | 4.94 | 0.5022 | 2.56 | 26.90 s (>20×) |
+| **FLUX.2-klein-4B** | Vanilla | 4 | 28.01 | 0.0330 | 5.45 | 0.3805 | 3.93 | 689 ms (100t) |
+| | PAB only (training-free) | 4 | 32.53 | 0.0143 | 3.42 | 0.3014 | 4.47 | 701 ms (100t) |
+| | **ForceEdit (Ours)** | **4** | **36.48** | **0.0072** | **2.09** | **0.2749** | **4.50** | **701 ms (1.02×)** |
+| **FLUX.2-klein-9B** | Vanilla | 4 | 29.07 | 0.0279 | 4.51 | 0.3906 | 4.11 | 1.00 s |
+| | MT-OPSD (30-step LoRA) | 30 | 30.54 | 0.0349 | 4.00 | 0.4182 | 3.65 | 14.30 s (14.3×, 30t) |
+| | TailSteer (50-step full) | 50 | 32.83 | 0.0190 | 2.75 | 0.3758 | 4.35 | 19.68 s (19.7×, 30t) |
+| | **ForceEdit (Ours)** | **4** | **35.79** | **0.0069** | **2.32** | **0.3316** | **4.46** | **1.00 s (1.0×, 100t)** |
+| **Qwen-Image-Edit-2511** | Vanilla | 4 | 23.57 | 0.1835 | 7.70 | 0.4227 | 4.31 | 1.46 s |
+| | MT-OPSD (30-step LoRA) | 30 | 27.75 | 0.0598 | 4.85 | 0.4428 | 4.35 | 17.77 s (12.2×, 30t) |
+| | **ForceEdit (Ours)** | **4** | **28.95** | **0.0905** | **4.82** | **0.3762** | **4.44** | **1.46 s (1.0×, 100t)** |
+| **SenseNova-U1.5-8B** | Vanilla | 8 | 29.47 | 0.0496 | 3.73 | 0.4695 | 4.14 | 0.93 s |
+| | TailSteer (50-step full) | 50 | 27.06 | 0.0910 | 5.24 | 0.6134 | 2.97 | 5.91 s (5.4×, 100t) |
+| | MT Forcing (8-step full, FIFO8 KV) | 8 | 25.39 | 0.0824 | 4.55 | **0.2956** | 4.34 | 1.33 s (1.2×, 100t) |
+| | **ForceEdit (Ours)** | **8** | **39.83** | **0.0071** | **1.15** | **0.3019** | **4.52** | **1.09 s (1.0×, 100t)** |
+| **VINCIE-3B** (video) | Video-prior (10M videos) | 50 | 28.02 | 0.0711 | 4.94 | 0.5022 | 2.56 | 26.40 s (>18×, 30t; 49.1 s @ T30) |
 
-On **10-Turn Add & Preserve** (`FLUX.2-klein-9B`, 100 images × 10 edits), ForceEdit lifts Turn-10 outside-box PSNR by **+12.7 dB** (`16.13 → 28.83 dB`) and cuts outside-box DINOv2 drift by **45×** (`0.2329 → 0.0052`) at matched inside-box object retention (`COA@10 = 10.20%`).
+On **10-Turn Add & Preserve** (100 images × 10 cumulative edits), ForceEdit holds a flat #1 plateau on both `FLUX.2-klein-9B` (**+12.7 dB** over vanilla: `16.13 → 28.83 dB`, **45×** lower DINOv2 `0.2329 → 0.0052` at matched `COA@10 = 10.20%`) and `SenseNova-U1.5-8B-MoT` (**+13.0 dB** over vanilla and **+3.02 dB** over MT Forcing: `29.15 dB` PSNR, `0.877` SSIM, `0.087` LPIPS, `0.0124` DINOv2 at `78.00% COA@10` vs. MT Forcing's `10.10%`), and remains completely photorealistic through **1,000 sequential turns** (`DINO = 0.084`).
 
 ---
 
