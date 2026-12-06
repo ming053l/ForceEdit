@@ -11,7 +11,7 @@ import torch
 from .config import PABConfig
 from .flux2 import Flux2KleinBackend
 from .image_ops import pil_to_tensor, quantize_tensor_u8, tensor_to_pil
-from .pab import ProgressiveAnchorCanvas
+from .pab import ProgressiveAnchor
 
 
 class ForceEditSession:
@@ -57,7 +57,7 @@ class ForceEditSession:
         self.cur_pil = tensor_to_pil(img0)
         self.turn_idx = 0
 
-        self.canvas = ProgressiveAnchorCanvas(
+        self.anchor = ProgressiveAnchor(
             z0_packed=self.cur_packed,
             height=self.height,
             width=self.width,
@@ -70,27 +70,27 @@ class ForceEditSession:
     @property
     def reset_turns(self) -> List[int]:
         """1-based turn indices where the global-edit reset gate fired."""
-        return list(self.canvas.reset_turns)
+        return list(self.anchor.reset_turns)
 
     def _encode_prompt_cached(self, prompt: str) -> Tuple[torch.Tensor, torch.Tensor]:
         """LRU-cached prompt encoding (stores compact CPU bf16 embeddings to avoid extra VRAM)."""
         if self._prompt_cache_size > 0 and prompt in self._prompt_lru:
             self._prompt_lru.move_to_end(prompt)
-            pe_cpu, ti_cpu = self._prompt_lru[prompt]
+            embeds_cpu, ids_cpu = self._prompt_lru[prompt]
             return (
-                pe_cpu.to(device=self.backend.device, dtype=self.backend.dtype, non_blocking=True),
-                ti_cpu.to(device=self.backend.device, non_blocking=True),
+                embeds_cpu.to(device=self.backend.device, dtype=self.backend.dtype, non_blocking=True),
+                ids_cpu.to(device=self.backend.device, non_blocking=True),
             )
-        pe, ti = self.backend.pipe.encode_prompt(prompt=prompt, device=self.backend.device)
+        prompt_embeds, text_ids = self.backend.pipe.encode_prompt(prompt=prompt, device=self.backend.device)
         if self._prompt_cache_size > 0:
-            self._prompt_lru[prompt] = (pe.detach().to(torch.bfloat16).cpu(), ti.detach().cpu())
+            self._prompt_lru[prompt] = (prompt_embeds.detach().to(torch.bfloat16).cpu(), text_ids.detach().cpu())
             if len(self._prompt_lru) > self._prompt_cache_size:
                 self._prompt_lru.popitem(last=False)
-        return pe, ti
+        return prompt_embeds, text_ids
 
     @torch.no_grad()
     def decode_current(self) -> Image.Image:
-        """Decode the current latent canvas on demand (useful after lazy latent-pass turns)."""
+        """Decode the current latent state on demand (useful after lazy latent-pass turns)."""
         out_tensor = self.backend.decode_packed(self.cur_packed, self.latent_ids, self.h_lat, self.w_lat)
         out_pil = tensor_to_pil(quantize_tensor_u8(out_tensor))
         self.cur_pil = out_pil
@@ -121,16 +121,16 @@ class ForceEditSession:
         if prompt_embeds is None:
             if prompt is None:
                 raise ValueError("Provide either `prompt` or `prompt_embeds`.")
-            pe, ti = self._encode_prompt_cached(prompt)
+            prompt_embeds_dev, text_ids_dev = self._encode_prompt_cached(prompt)
         else:
-            pe = prompt_embeds.to(device=self.backend.device, dtype=self.backend.dtype)
-            ti = (
+            prompt_embeds_dev = prompt_embeds.to(device=self.backend.device, dtype=self.backend.dtype)
+            text_ids_dev = (
                 text_ids.to(self.backend.device)
                 if text_ids is not None
-                else self.backend.pipe._prepare_text_ids(pe).to(self.backend.device)
+                else self.backend.pipe._prepare_text_ids(prompt_embeds_dev).to(self.backend.device)
             )
 
-        anchored_packed = self.canvas.blend_conditioning(self.cur_packed, self.turn_idx)
+        anchored_packed = self.anchor.blend_conditioning(self.cur_packed, self.turn_idx)
 
         if not refs:
             cond_packed = anchored_packed
@@ -154,8 +154,8 @@ class ForceEditSession:
             cond_packed=cond_packed,
             latent_ids=self.latent_ids,
             cond_ids=cond_ids,
-            pe=pe,
-            ti=ti,
+            prompt_embeds=prompt_embeds_dev,
+            text_ids=text_ids_dev,
             num_steps=int(num_inference_steps),
             seed=int(seed),
             solver=solver,
@@ -177,7 +177,7 @@ class ForceEditSession:
             next_grid = self.backend.pipe._unpack_latents_with_ids(
                 out_packed.to(self.backend.vae.dtype), self.latent_ids, self.h_lat, self.w_lat
             )
-            self.canvas.commit_turn(
+            self.anchor.commit_turn(
                 turn_num=self.turn_idx + 1,
                 z_prev=self.cur_packed,
                 z_cur=next_packed,
@@ -188,7 +188,6 @@ class ForceEditSession:
             return None
 
         out_tensor = self.backend.decode_packed(out_packed, self.latent_ids, self.h_lat, self.w_lat)
-        # Bit-exact 8-bit quantization directly on GPU avoids CPU PIL->numpy->GPU bounce
         out_q = quantize_tensor_u8(out_tensor)
         if self.cfg.pixel_roundtrip:
             next_grid, next_packed, _, _, _, _ = self.backend.encode_image(out_q.to(self.backend.vae.dtype))
@@ -200,7 +199,7 @@ class ForceEditSession:
 
         out_pil = tensor_to_pil(out_q)
 
-        self.canvas.commit_turn(
+        self.anchor.commit_turn(
             turn_num=self.turn_idx + 1,
             z_prev=self.cur_packed,
             z_cur=next_packed,

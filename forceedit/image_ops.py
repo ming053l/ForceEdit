@@ -123,11 +123,11 @@ def save_turn_strip(
     ]
     total_w = sum(im.size[0] for im in resized) + pad * (len(resized) + 1)
     total_h = tile_h + header_h + pad * 2
-    canvas = Image.new("RGB", (total_w, total_h), (24, 24, 28))
-    draw = ImageDraw.Draw(canvas)
+    strip = Image.new("RGB", (total_w, total_h), (24, 24, 28))
+    draw = ImageDraw.Draw(strip)
     x = pad
     for im, label in zip(resized, labels):
-        canvas.paste(im, (x, header_h + pad))
+        strip.paste(im, (x, header_h + pad))
         draw.text((x + 4, 8), label[:38], fill=(240, 240, 245))
         x += im.size[0] + pad
-    canvas.save(out_path, quality=92)
+    strip.save(out_path, quality=92)

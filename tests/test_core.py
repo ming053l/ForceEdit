@@ -3,17 +3,15 @@ from __future__ import annotations
 
 import random
 
-import cv2
 import numpy as np
 from PIL import Image
 import torch
 
 from forceedit import (
     PABConfig,
-    ProgressiveAnchorCanvas,
+    ProgressiveAnchor,
     blend_dual_encoder_rgb,
     compute_dmd_target,
-    compute_lab_pab_tensor,
     compute_otsu_background_mask,
     debias_teacher_prediction,
     detect_latent_edit_mask,
@@ -112,18 +110,18 @@ def test_pab_local_commit_and_global_reset():
     im1 = Image.fromarray(arr1)
     im_global = Image.fromarray(np.full((64, 64, 3), 220, dtype=np.uint8))
 
-    canvas = ProgressiveAnchorCanvas(torch.zeros(1, 16, 8), 64, 64, 4, 4, config=PABConfig(detector="lab"))
+    anchor = ProgressiveAnchor(torch.zeros(1, 16, 8), 64, 64, 4, 4, config=PABConfig(detector="lab"))
     z_cur = torch.ones(1, 16, 8)
 
     # Local edit commits only inside edited region
-    reset_local = canvas.commit_turn(1, torch.zeros(1, 16, 8), z_cur, prev_pil=im0, cur_pil=im1)
+    reset_local = anchor.commit_turn(1, torch.zeros(1, 16, 8), z_cur, prev_pil=im0, cur_pil=im1)
     assert not reset_local
-    assert 0.0 < canvas.z_anchor.mean().item() < 0.9
+    assert 0.0 < anchor.z_anchor.mean().item() < 0.9
 
     # Global edit triggers clean reset
-    reset_global = canvas.commit_turn(2, z_cur, z_cur * 2.0, prev_pil=im1, cur_pil=im_global)
-    assert reset_global and canvas.reset_turns == [2]
-    assert torch.allclose(canvas.z_anchor, z_cur * 2.0)
+    reset_global = anchor.commit_turn(2, z_cur, z_cur * 2.0, prev_pil=im1, cur_pil=im_global)
+    assert reset_global and anchor.reset_turns == [2]
+    assert torch.allclose(anchor.z_anchor, z_cur * 2.0)
 
     # Pure-tensor Lab PAB path matches local commit + global reset
     t0 = torch.full((1, 3, 64, 64), (120.0 / 127.5) - 1.0)
@@ -132,13 +130,13 @@ def test_pab_local_commit_and_global_reset():
     t1[:, 1:, 10:26, 10:26] = (40.0 / 127.5) - 1.0
     t_glob = torch.full((1, 3, 64, 64), (220.0 / 127.5) - 1.0)
 
-    canvas_t = ProgressiveAnchorCanvas(
+    anchor_t = ProgressiveAnchor(
         torch.zeros(1, 16, 8), 64, 64, 4, 4, config=PABConfig(detector="lab"), init_tensor=t0
     )
-    assert not canvas_t.commit_turn(1, torch.zeros(1, 16, 8), z_cur, cur_tensor=t1)
-    assert 0.0 < canvas_t.z_anchor.mean().item() < 0.9
-    assert canvas_t.commit_turn(2, z_cur, z_cur * 2.0, cur_tensor=t_glob)
-    assert torch.allclose(canvas_t.z_anchor, z_cur * 2.0)
+    assert not anchor_t.commit_turn(1, torch.zeros(1, 16, 8), z_cur, cur_tensor=t1)
+    assert 0.0 < anchor_t.z_anchor.mean().item() < 0.9
+    assert anchor_t.commit_turn(2, z_cur, z_cur * 2.0, cur_tensor=t_glob)
+    assert torch.allclose(anchor_t.z_anchor, z_cur * 2.0)
 
 
 def test_pure_tensor_latent_detector_zero_sync_and_isolated_speck_pruning():
@@ -219,29 +217,29 @@ def test_ab2_solver_and_curvature_early_stopping():
 def test_adaptive_lambda_spatially_varying_blending():
     z0 = torch.zeros(1, 64, 8)
     cfg = PABConfig(detector="latent", adaptive_lambda=True, lambda_min=0.70, lambda_max=0.96, age_decay=0.50)
-    canvas = ProgressiveAnchorCanvas(z0, 128, 128, 8, 8, config=cfg)
+    anchor = ProgressiveAnchor(z0, 128, 128, 8, 8, config=cfg)
 
     # Local edit on a 2x2 patch at (5..6, 5..6)
     z1 = z0.clone()
     for r in (5, 6):
         for c in (5, 6):
             z1[0, r * 8 + c, :] = 3.0
-    assert not canvas.commit_turn(1, z0, z1)
+    assert not anchor.commit_turn(1, z0, z1)
 
-    c2d = canvas.token_confidence.view(8, 8)
+    c2d = anchor.token_confidence.view(8, 8)
     # Untouched corner remains at confidence 1.0 (lambda_max); edited patch drops near 0.0 (lambda_min)
     assert c2d[0, 0].item() > 0.99
     assert c2d[5:7, 5:7].mean().item() < 0.25
 
     # Verify blend_conditioning applies higher weight on untouched background than freshly edited patch
     z_probe = torch.full((1, 64, 8), 10.0)
-    blended = canvas.blend_conditioning(z_probe, turn_idx=1)
+    blended = anchor.blend_conditioning(z_probe, turn_idx=1)
     # At (0,0): z_anchor=0, lam=0.96 -> blended = 10*(1-0.96) = 0.40
     assert abs(blended[0, 0, 0].item() - 0.40) < 1e-2
 
     # Global reset restores uniform confidence = 1.0
-    assert canvas.commit_turn(2, z1, torch.full_like(z1, 5.0))
-    assert torch.allclose(canvas.token_confidence, torch.ones_like(canvas.token_confidence))
+    assert anchor.commit_turn(2, z1, torch.full_like(z1, 5.0))
+    assert torch.allclose(anchor.token_confidence, torch.ones_like(anchor.token_confidence))
 
 
 if __name__ == "__main__":

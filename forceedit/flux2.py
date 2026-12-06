@@ -195,17 +195,17 @@ class Flux2KleinBackend:
             self._te_on_gpu = True
         for i in range(0, len(todo), batch_size):
             chunk = todo[i : i + batch_size]
-            pe, ti = self.pipe.encode_prompt(prompt=chunk, device=self.device)
-            pe_cpu, ti_cpu = pe.to(torch.bfloat16).cpu(), ti.cpu()
+            prompt_embeds, text_ids = self.pipe.encode_prompt(prompt=chunk, device=self.device)
+            embeds_cpu, ids_cpu = prompt_embeds.to(torch.bfloat16).cpu(), text_ids.cpu()
             for j, prompt in enumerate(chunk):
-                self._prompt_cache[prompt] = (pe_cpu[j : j + 1].clone(), ti_cpu[j : j + 1].clone())
+                self._prompt_cache[prompt] = (embeds_cpu[j : j + 1].clone(), ids_cpu[j : j + 1].clone())
 
     @torch.no_grad()
     def get_prompt_embeds(self, prompt: str) -> Tuple[torch.Tensor, torch.Tensor]:
         if prompt not in self._prompt_cache:
             self.encode_prompts_batch([prompt], batch_size=1)
-        pe_cpu, ti_cpu = self._prompt_cache[prompt]
-        return pe_cpu.to(self.device, non_blocking=True), ti_cpu.to(self.device, non_blocking=True)
+        embeds_cpu, ids_cpu = self._prompt_cache[prompt]
+        return embeds_cpu.to(self.device, non_blocking=True), ids_cpu.to(self.device, non_blocking=True)
 
     @torch.no_grad()
     def encode_image(
@@ -231,10 +231,9 @@ class Flux2KleinBackend:
     def pixel_roundtrip_packed(
         self, packed: torch.Tensor, latent_ids: torch.Tensor, h_lat: int, w_lat: int
     ) -> torch.Tensor:
-        """Exact inter-turn pixel-space re-encoding: decode -> 8-bit quantize -> VAE encode."""
+        """Simulate inter-turn pixel-space re-encoding: decode -> 8-bit quantize -> VAE encode."""
         img = self.decode_packed(packed, latent_ids, h_lat, w_lat)
-        img_q = (((img + 1.0) * 127.5).round().clamp(0, 255) / 127.5) - 1.0
-        _, repacked, _, _, _, _ = self.encode_image(img_q)
+        _, repacked, _, _, _, _ = self.encode_image(quantize_tensor_u8(img))
         return repacked
 
     def get_sigmas(self, image_seq_len: int, num_steps: int = 4) -> torch.Tensor:
@@ -257,18 +256,18 @@ class Flux2KleinBackend:
         sigma: torch.Tensor,
         cond_packed: torch.Tensor,
         cond_ids: torch.Tensor,
-        pe: torch.Tensor,
-        ti: torch.Tensor,
+        prompt_embeds: torch.Tensor,
+        text_ids: torch.Tensor,
         img_ids: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
-        hs = torch.cat([x_packed, cond_packed], dim=1).to(self.dtype)
+        hidden_states = torch.cat([x_packed, cond_packed], dim=1).to(self.dtype)
         ids = img_ids if img_ids is not None else torch.cat([latent_ids, cond_ids], dim=1)
         out = transformer(
-            hidden_states=hs,
+            hidden_states=hidden_states,
             timestep=sigma.to(self.dtype),
             guidance=None,
-            encoder_hidden_states=pe.to(self.dtype),
-            txt_ids=ti,
+            encoder_hidden_states=prompt_embeds.to(self.dtype),
+            txt_ids=text_ids,
             img_ids=ids,
             return_dict=False,
         )[0]
@@ -281,14 +280,14 @@ class Flux2KleinBackend:
         sigma_tau: torch.Tensor,
         z0_packed: torch.Tensor,
         cond_ids: torch.Tensor,
-        pe: torch.Tensor,
-        ti: torch.Tensor,
+        prompt_embeds: torch.Tensor,
+        text_ids: torch.Tensor,
     ) -> torch.Tensor:
         assert self.base_transformer is not None
         self.base_transformer.enable_adapters()
         self.base_transformer.set_adapter("aux")
         return self.predict_velocity(
-            self.base_transformer, x_tau, latent_ids, sigma_tau, z0_packed, cond_ids, pe, ti
+            self.base_transformer, x_tau, latent_ids, sigma_tau, z0_packed, cond_ids, prompt_embeds, text_ids
         )
 
     @torch.no_grad()
@@ -297,8 +296,8 @@ class Flux2KleinBackend:
         cond_packed: torch.Tensor,
         latent_ids: torch.Tensor,
         cond_ids: torch.Tensor,
-        pe: torch.Tensor,
-        ti: torch.Tensor,
+        prompt_embeds: torch.Tensor,
+        text_ids: torch.Tensor,
         num_steps: int = 4,
         seed: int = 42,
         solver: str = "euler",
@@ -321,8 +320,8 @@ class Flux2KleinBackend:
                 s_k.expand(bsz),
                 cond_packed,
                 cond_ids,
-                pe,
-                ti,
+                prompt_embeds,
+                text_ids,
                 img_ids=ids,
             )
 
@@ -354,9 +353,9 @@ class Flux2KleinBackend:
         img_ids = torch.cat([latent_ids, cond_ids], dim=1)
         frames = [tensor_to_pil(img0)]
         for idx, inst in enumerate(instructions):
-            pe, ti = self.get_prompt_embeds(inst)
+            prompt_embeds, text_ids = self.get_prompt_embeds(inst)
             out_packed = self.sample_euler(
-                cur_packed, latent_ids, cond_ids, pe, ti, num_steps=num_steps, seed=seed + idx * 1009, img_ids=img_ids
+                cur_packed, latent_ids, cond_ids, prompt_embeds, text_ids, num_steps=num_steps, seed=seed + idx * 1009, img_ids=img_ids
             )
             out_tensor = self.decode_packed(out_packed, latent_ids, h_lat, w_lat)
             out_q = quantize_tensor_u8(out_tensor)

@@ -20,12 +20,12 @@ from forceedit.image_ops import pil_to_tensor, tensor_to_pil
 
 def emu_edit_blend(prev_pil: Image.Image, cur_pil: Image.Image, sigma: float = 3.0, alpha: float = 0.03) -> Image.Image:
     """Revert pixels whose Gaussian-blurred L1 difference from `prev_pil` is below `alpha`."""
-    a = np.asarray(prev_pil.convert("RGB"), dtype=np.float32) / 255.0
-    b = np.asarray(cur_pil.convert("RGB"), dtype=np.float32) / 255.0
+    prev_rgb = np.asarray(prev_pil.convert("RGB"), dtype=np.float32) / 255.0
+    cur_rgb = np.asarray(cur_pil.convert("RGB"), dtype=np.float32) / 255.0
     k = int(2 * round(3 * sigma) + 1)
-    diff_blur = cv2.GaussianBlur(np.mean(np.abs(b - a), axis=-1), (k, k), sigmaX=sigma, sigmaY=sigma)
+    diff_blur = cv2.GaussianBlur(np.mean(np.abs(cur_rgb - prev_rgb), axis=-1), (k, k), sigmaX=sigma, sigmaY=sigma)
     mask = (diff_blur >= alpha).astype(np.float32)[..., None]
-    out = mask * b + (1.0 - mask) * a
+    out = mask * cur_rgb + (1.0 - mask) * prev_rgb
     return Image.fromarray((out * 255.0).round().clip(0, 255).astype(np.uint8))
 
 
@@ -46,8 +46,10 @@ def run_emu_edit_chain(
     cur_pil = tensor_to_pil(img0)
     frames = [cur_pil]
     for idx, inst in enumerate(instructions):
-        pe, ti = backend.get_prompt_embeds(inst)
-        out_packed = backend.sample_euler(cur_packed, latent_ids, cond_ids, pe, ti, num_steps=num_steps, seed=seed + idx * 1009)
+        prompt_embeds, text_ids = backend.get_prompt_embeds(inst)
+        out_packed = backend.sample_euler(
+            cur_packed, latent_ids, cond_ids, prompt_embeds, text_ids, num_steps=num_steps, seed=seed + idx * 1009
+        )
         raw_pil = tensor_to_pil(backend.decode_packed(out_packed, latent_ids, h_lat, w_lat))
         cur_pil = emu_edit_blend(cur_pil, raw_pil, sigma=sigma, alpha=alpha)
         frames.append(cur_pil)
@@ -94,8 +96,10 @@ def run_vae_lfa_chain(
     m_log_std = torch.log(l0.std(dim=(2, 3), keepdim=True).clamp(min=1e-6))
 
     for idx, inst in enumerate(instructions):
-        pe, ti = backend.get_prompt_embeds(inst)
-        out_packed = backend.sample_euler(cur_packed, latent_ids, cond_ids, pe, ti, num_steps=num_steps, seed=seed + idx * 1009)
+        prompt_embeds, text_ids = backend.get_prompt_embeds(inst)
+        out_packed = backend.sample_euler(
+            cur_packed, latent_ids, cond_ids, prompt_embeds, text_ids, num_steps=num_steps, seed=seed + idx * 1009
+        )
         z_cur = packed_to_z32(out_packed)
         l_cur = _lowpass_avg(z_cur, kernel=kernel)
         h_cur = z_cur - l_cur
@@ -197,13 +201,13 @@ def run_freqedit_chain(
     sigmas = backend.get_sigmas(image_seq_len=n_tok, num_steps=num_steps)
 
     for idx, inst in enumerate(instructions):
-        pe, ti = backend.get_prompt_embeds(inst)
+        prompt_embeds, text_ids = backend.get_prompt_embeds(inst)
         gen = torch.Generator(device=backend.device).manual_seed(int(seed + idx * 1009))
         x = torch.randn((bsz, n_tok, ch), device=backend.device, dtype=torch.float32, generator=gen)
         for k in range(num_steps):
             s_cur, s_nxt = sigmas[k], sigmas[k + 1]
             v_pred = backend.predict_velocity(
-                backend.student, x.to(backend.dtype), latent_ids, s_cur.expand(bsz), cur_packed, cond_ids, pe, ti
+                backend.student, x.to(backend.dtype), latent_ids, s_cur.expand(bsz), cur_packed, cond_ids, prompt_embeds, text_ids
             ).float()
             if k < inject_steps and float(s_cur.item()) > 1e-4:
                 v_ref = (x - cur_packed.float()) / s_cur

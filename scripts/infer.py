@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
 """Multi-turn image editing CLI using ForceEdit (DSF LoRA + PAB) or training-free PAB-only.
 
-Free-lunch optimizations are enabled by default in `ForceEditSession`:
-  - Pure-GPU CIE Lab PAB (56.8x faster than CPU OpenCV, 52.15 dB fidelity)
-  - Bit-exact GPU 8-bit quantization (zero CPU PIL->numpy->GPU bounce)
-  - Prompt-embedding LRU cache (zero extra VRAM) and static sigma/ID caching
-Optional speedups: `--detector latent --no-pixel-roundtrip --lazy-decode` (1.17x),
-`--early-stop-tol 0.08` (1.25x, auto 4-step edits / 3-step keeps).
+Supports CIE Lab and zero-decode latent PAB detectors, optional latent-pass chaining
+(`--detector latent --no-pixel-roundtrip --lazy-decode`), and curvature-based early stopping.
 """
 from __future__ import annotations
 

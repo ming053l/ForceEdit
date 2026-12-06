@@ -1,37 +1,31 @@
 #!/usr/bin/env python3
-"""Debiased Self-Forcing LoRA Trainer for Dual-Vision 20B Qwen-Image-Edit-2511 (ForceEdit Full).
+"""Debiased Self-Forcing (DSF) LoRA trainer for Dual-Vision 20B Qwen-Image-Edit-2511.
 
-Key architectural design (fits cleanly on 1x 96 GB GPU with ZERO model duplication):
-  - Loads ONE shared frozen 20B Qwen-Image-Edit-2511 transformer (bf16, ~40 GB) + Qwen2.5-VL (~16 GB) + VAE (~0.25 GB).
-  - Attaches THREE PEFT LoRA adapters onto the SAME transformer:
-      1. `lightning`  : Frozen official 4-step Qwen-Image-Edit-2511-Lightning LoRA
-      2. `student_fe` : Trainable rank-16 ForceEdit Debiased LoRA (attention projections)
-      3. `aux_critic` : Trainable rank-16 Auxiliary Critic LoRA (tracks student distribution)
-  - Role switching costs 0 GB extra VRAM:
-      * Student (4-step) : adapters = ["lightning", "student_fe"]
-      * Base Teacher CFG : adapters disabled (pure undistilled 20B Qwen-2511, true CFG=3.5 w/ Qwen norm rescaling)
-      * Aux Critic       : adapters = ["aux_critic"]
-  - Dual-Encoder Self-Forcing Rollout:
-      * Between rollout turns, decodes student output to uint8 RGB and feeds it back through BOTH
-        the VAE latent branch AND Qwen2.5-VL semantic branch — directly eliminating dual-encoder drift
-        & cartoonization (Fig. 13a Plant & open-domain edits)!
-  - Corollary 1 Adaptive Bimodal 1D Otsu Color-Bias Removal on Teacher CFG predictions.
-  - Clean Dual-Encoder Pixel-RT Identity Anchor (I_0 -> VAE RT -> keep prompt -> exact I_0).
-  - Exports standard Diffusers LoRA (`pytorch_lora_weights.safetensors`) for 1-line inference loading
-    alongside the Lightning adapter!
+Fits on a single 96 GB GPU without duplicating the 20B transformer by attaching three
+PEFT adapters onto one shared frozen backbone:
+  1. `lightning`  : Frozen official 4-step Qwen-Image-Edit-2511-Lightning LoRA
+  2. `student_fe` : Trainable rank-16 ForceEdit DSF LoRA (attention projections)
+  3. `aux_critic` : Trainable rank-16 auxiliary critic LoRA
+
+Role switching costs zero extra VRAM:
+  - Student (4-step) : adapters = ["lightning", "student_fe"]
+  - Base Teacher CFG : adapters disabled (undistilled 20B Qwen-2511 with norm-preserving CFG)
+  - Aux Critic       : adapters = ["aux_critic"]
+
+Uses dual-encoder pixel-space re-encoded rollouts (feeding decoded uint8 RGB back through both
+the VAE latent branch and the Qwen2.5-VL semantic branch), adaptive 1D Otsu teacher bias
+removal, and a multi-step pixel-roundtrip identity anchor.
 """
 from __future__ import annotations
 
 import argparse
-import gc
 import json
 import math
 import os
 import random
-import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 import numpy as np
 from PIL import Image
@@ -256,7 +250,6 @@ class Qwen2511ForceEditEngine:
         return v[:, : x_t.size(1)]
 
     def save_student_lora(self, out_dir: Path, tag: str) -> Path:
-        from diffusers.utils import convert_state_dict_to_diffusers
         from peft.utils import get_peft_model_state_dict
         from safetensors.torch import save_file
 
@@ -271,7 +264,7 @@ class Qwen2511ForceEditEngine:
 
 @torch.no_grad()
 def collect_dual_rollout(
-    eng: Qwen2511ForceEditEngine,
+    engine: Qwen2511ForceEditEngine,
     chain: Dict[str, Any],
     pil0: Image.Image,
     i0_packed: torch.Tensor,
@@ -281,13 +274,13 @@ def collect_dual_rollout(
     rng: random.Random,
 ) -> Tuple[List[torch.Tensor], List[Tuple[torch.Tensor, torch.Tensor]], List[torch.Tensor], List[torch.Tensor], float, int]:
     turns = chain["turns"]
-    E = len(turns)
-    sigmas = get_qwen_sigmas(eng.scheduler, eng.seq_len, num_steps, eng.device)
+    n_turns = len(turns)
+    sigmas = get_qwen_sigmas(engine.scheduler, engine.seq_len, num_steps, engine.device)
     s_exit = float(sigmas[exit_step].item())
     s_after = float(sigmas[exit_step + 1].item())
 
-    eng.set_mode_student()
-    eng.pipe.transformer.eval()
+    engine.set_mode_student()
+    engine.pipe.transformer.eval()
 
     cur_packed = i0_packed
     cur_pil = pil0
@@ -297,44 +290,44 @@ def collect_dual_rollout(
     xhat_list: List[torch.Tensor] = []
     rts = 0
 
-    for e_idx, turn in enumerate(turns):
-        pe_c, pm_c = eng.encode_dual_prompt(cur_pil, turn["instruction"])
-        x = torch.randn((1, eng.seq_len, eng.latent_dim), device=eng.device, dtype=torch.float32)
+    for turn_idx, turn in enumerate(turns):
+        pe_c, pm_c = engine.encode_dual_prompt(cur_pil, turn["instruction"])
+        x = torch.randn((1, engine.seq_len, engine.latent_dim), device=engine.device, dtype=torch.float32)
 
         for k in range(exit_step):
             s_cur, s_nxt = sigmas[k], sigmas[k + 1]
-            v = eng.predict_velocity(x, s_cur, cur_packed, pe_c, pm_c).float()
+            v = engine.predict_velocity(x, s_cur, cur_packed, pe_c, pm_c).float()
             x = x + (s_nxt - s_cur) * v
 
         x_s = x.clone()
-        v_s = eng.predict_velocity(x_s, sigmas[exit_step], cur_packed, pe_c, pm_c).float()
+        v_s = engine.predict_velocity(x_s, sigmas[exit_step], cur_packed, pe_c, pm_c).float()
         xhat_e = x_s - s_exit * v_s
 
         cur_conds.append(cur_packed)
         cur_pe_list.append((pe_c.cpu(), pm_c.cpu() if pm_c is not None else None))
-        x_s_list.append(x_s.to(eng.dtype))
+        x_s_list.append(x_s.to(engine.dtype))
         xhat_list.append(xhat_e)
 
-        if e_idx + 1 < E:
+        if turn_idx + 1 < n_turns:
             x_next = x_s + (s_after - s_exit) * v_s
             for k in range(exit_step + 1, num_steps):
                 s_cur, s_nxt = sigmas[k], sigmas[k + 1]
-                v = eng.predict_velocity(x_next, s_cur, cur_packed, pe_c, pm_c).float()
+                v = engine.predict_velocity(x_next, s_cur, cur_packed, pe_c, pm_c).float()
                 x_next = x_next + (s_nxt - s_cur) * v
             # Always decode for Qwen2.5-VL semantic branch; optionally re-encode VAE latent for pixel-RT feedback
-            out_pil = eng.decode_packed_to_pil(x_next)
+            out_pil = engine.decode_packed_to_pil(x_next)
             cur_pil = out_pil
             if p_pixel_rt > 0.0 and rng.random() < p_pixel_rt:
-                cur_packed = eng.encode_pil_to_packed(out_pil)
+                cur_packed = engine.encode_pil_to_packed(out_pil)
                 rts += 1
             else:
-                cur_packed = x_next.to(eng.dtype)
+                cur_packed = x_next.to(engine.dtype)
 
     return cur_conds, cur_pe_list, x_s_list, xhat_list, s_exit, rts
 
 
 def run_aux_step(
-    eng: Qwen2511ForceEditEngine,
+    engine: Qwen2511ForceEditEngine,
     opt_aux: torch.optim.Optimizer,
     chain: Dict[str, Any],
     pil0: Image.Image,
@@ -345,39 +338,39 @@ def run_aux_step(
     rng: random.Random,
 ) -> Dict[str, float]:
     turns = chain["turns"]
-    E = len(turns)
+    n_turns = len(turns)
     sid = chain["sid"]
     exit_step = sample_exit_step(num_steps, True, rng)
 
     _, _, _, xhat_list, _, rts = collect_dual_rollout(
-        eng, chain, pil0, i0_packed, exit_step, num_steps, p_pixel_rt, rng
+        engine, chain, pil0, i0_packed, exit_step, num_steps, p_pixel_rt, rng
     )
 
-    eng.set_mode_aux()
-    eng.pipe.transformer.train()
+    engine.set_mode_aux()
+    engine.pipe.transformer.train()
     opt_aux.zero_grad(set_to_none=True)
 
     losses = []
-    for e_idx in range(E):
-        xhat = xhat_list[e_idx].float()
-        tau = torch.empty((1,), device=eng.device, dtype=torch.float32).uniform_(0.02, 0.98)
+    for turn_idx in range(n_turns):
+        xhat = xhat_list[turn_idx].float()
+        tau = torch.empty((1,), device=engine.device, dtype=torch.float32).uniform_(0.02, 0.98)
         eps = torch.randn_like(xhat)
         x_tau = (1.0 - tau.view(1, 1, 1)) * xhat + tau.view(1, 1, 1) * eps
         target_v = eps - xhat
-        pe_h, pm_h = eng.get_i0_prompt(sid, pil0, turns[e_idx]["compound"])
-        v_aux = eng.predict_velocity(x_tau, tau, i0_packed, pe_h, pm_h).float()
+        pe_h, pm_h = engine.get_i0_prompt(sid, pil0, turns[turn_idx]["compound"])
+        v_aux = engine.predict_velocity(x_tau, tau, i0_packed, pe_h, pm_h).float()
         loss = F.mse_loss(v_aux, target_v, reduction="mean")
-        (loss / E).backward()
+        (loss / n_turns).backward()
         losses.append(float(loss.item()))
 
-    gn = float(torch.nn.utils.clip_grad_norm_(eng.aux_lora_params(), grad_clip).item())
+    grad_norm = float(torch.nn.utils.clip_grad_norm_(engine.aux_lora_params(), grad_clip).item())
     opt_aux.step()
     opt_aux.zero_grad(set_to_none=True)
-    return {"aux_loss": float(np.mean(losses)), "aux_gn": gn, "rts": float(rts)}
+    return {"aux_loss": float(np.mean(losses)), "aux_gn": grad_norm, "rts": float(rts)}
 
 
 def run_student_step(
-    eng: Qwen2511ForceEditEngine,
+    engine: Qwen2511ForceEditEngine,
     opt_stu: torch.optim.Optimizer,
     chain: Dict[str, Any],
     pil0: Image.Image,
@@ -390,34 +383,33 @@ def run_student_step(
     rng: random.Random,
 ) -> Dict[str, float]:
     turns = chain["turns"]
-    E = len(turns)
+    n_turns = len(turns)
     sid = chain["sid"]
     exit_step = sample_exit_step(num_steps, True, rng)
 
     cur_conds, cur_pe_list, x_s_list, xhat_det_list, s_exit, rts = collect_dual_rollout(
-        eng, chain, pil0, i0_packed, exit_step, num_steps, p_pixel_rt, rng
+        engine, chain, pil0, i0_packed, exit_step, num_steps, p_pixel_rt, rng
     )
 
-    # 1) Precompute Adaptive-Otsu Debiased Teacher CFG + Aux DMD targets under no_grad
-    pe_neg, pm_neg = eng.get_i0_prompt(sid, pil0, " ")
+    # 1) Precompute adaptive-Otsu debiased teacher CFG + aux DMD targets
+    pe_neg, pm_neg = engine.get_i0_prompt(sid, pil0, " ")
     target_dmds: List[torch.Tensor] = []
     dmd_norms: List[float] = []
 
     with torch.no_grad():
-        eng.pipe.transformer.eval()
-        for e_idx in range(E):
-            xhat_det = xhat_det_list[e_idx].float()
-            tau = torch.empty((1,), device=eng.device, dtype=torch.float32).uniform_(0.02, 0.98)
+        engine.pipe.transformer.eval()
+        for turn_idx in range(n_turns):
+            xhat_det = xhat_det_list[turn_idx].float()
+            tau = torch.empty((1,), device=engine.device, dtype=torch.float32).uniform_(0.02, 0.98)
             eps = torch.randn_like(xhat_det)
             tau_v = tau.view(1, 1, 1)
             x_tau = (1.0 - tau_v) * xhat_det + tau_v * eps
-            pe_h, pm_h = eng.get_i0_prompt(sid, pil0, turns[e_idx]["compound"])
+            pe_h, pm_h = engine.get_i0_prompt(sid, pil0, turns[turn_idx]["compound"])
 
-            # Frozen Base Qwen-2511 Teacher with exact Qwen norm-preserving True CFG
-            eng.set_mode_teacher()
-            v_cond = eng.predict_velocity(x_tau, tau, i0_packed, pe_h, pm_h).float()
+            engine.set_mode_teacher()
+            v_cond = engine.predict_velocity(x_tau, tau, i0_packed, pe_h, pm_h).float()
             if cfg_scale > 1.0:
-                v_unc = eng.predict_velocity(x_tau, tau, i0_packed, pe_neg, pm_neg).float()
+                v_unc = engine.predict_velocity(x_tau, tau, i0_packed, pe_neg, pm_neg).float()
                 comb = v_unc + cfg_scale * (v_cond - v_unc)
                 cond_norm = torch.norm(v_cond, dim=-1, keepdim=True)
                 comb_norm = torch.norm(comb, dim=-1, keepdim=True).clamp(min=1e-6)
@@ -425,54 +417,51 @@ def run_student_step(
             else:
                 v_teacher = v_cond
 
-            # Aux Critic
-            eng.set_mode_aux()
-            v_aux = eng.predict_velocity(x_tau, tau, i0_packed, pe_h, pm_h).float()
+            engine.set_mode_aux()
+            v_aux = engine.predict_velocity(x_tau, tau, i0_packed, pe_h, pm_h).float()
 
             x0_teacher, _ = debias_teacher_prediction(x_tau - tau_v * v_teacher, i0_packed, adaptive_otsu=True)
             target_dmd, g_abs = compute_dmd_target(xhat_det, x0_teacher, x_tau - tau_v * v_aux)
             target_dmds.append(target_dmd)
             dmd_norms.append(g_abs)
 
-    # 2) Differentiable Student exit-step backward over turns
-    eng.set_mode_student()
-    eng.pipe.transformer.train()
+    # 2) Differentiable student exit-step backward over turns
+    engine.set_mode_student()
+    engine.pipe.transformer.train()
     opt_stu.zero_grad(set_to_none=True)
-    s_exit_t = torch.tensor([s_exit], device=eng.device, dtype=torch.float32)
+    s_exit_t = torch.tensor([s_exit], device=engine.device, dtype=torch.float32)
 
-    for e_idx in range(E):
-        pe_c = cur_pe_list[e_idx][0].to(eng.device)
-        pm_c = cur_pe_list[e_idx][1].to(eng.device) if cur_pe_list[e_idx][1] is not None else None
-        v_s = eng.predict_velocity(x_s_list[e_idx], s_exit_t, cur_conds[e_idx], pe_c, pm_c).float()
-        xhat = x_s_list[e_idx].float() - s_exit * v_s
-        loss_dmd = 0.5 * F.mse_loss(xhat, target_dmds[e_idx], reduction="mean")
-        (loss_dmd / E).backward()
+    for turn_idx in range(n_turns):
+        pe_c = cur_pe_list[turn_idx][0].to(engine.device)
+        pm_c = cur_pe_list[turn_idx][1].to(engine.device) if cur_pe_list[turn_idx][1] is not None else None
+        v_s = engine.predict_velocity(x_s_list[turn_idx], s_exit_t, cur_conds[turn_idx], pe_c, pm_c).float()
+        xhat = x_s_list[turn_idx].float() - s_exit * v_s
+        loss_dmd = 0.5 * F.mse_loss(xhat, target_dmds[turn_idx], reduction="mean")
+        (loss_dmd / n_turns).backward()
 
-    # 3) Multi-Step Dual-Encoder Pixel-RT Identity Anchor across ALL K steps (I_0 -> 1-2x VAE RT -> keep -> exact I_0)
-    # Supervising every denoising step k=0..K-1 (with detached x_id between steps) prevents early steps (k=0,1,2)
-    # of Qwen-2511-Lightning from erasing backgrounds or cartoonizing under keep instructions!
+    # 3) Multi-step dual-encoder pixel-RT identity anchor across all denoising steps
     id_val = 0.0
     if vae_id_weight > 0.0:
-        sigmas = get_qwen_sigmas(eng.scheduler, eng.seq_len, num_steps, eng.device)
+        sigmas = get_qwen_sigmas(engine.scheduler, engine.seq_len, num_steps, engine.device)
         with torch.no_grad():
-            eng.pipe.transformer.eval()
+            engine.pipe.transformer.eval()
             n_rt = rng.choice([1, 1, 2])
             z_rt = i0_packed
             pil_rt = pil0
             for _ in range(n_rt):
-                pil_rt = eng.decode_packed_to_pil(z_rt)
-                z_rt = eng.encode_pil_to_packed(pil_rt)
-            pe_k, pm_k = eng.encode_dual_prompt(pil_rt, rng.choice(KEEP_PROMPTS))
-            x_id = torch.randn((1, eng.seq_len, eng.latent_dim), device=eng.device, dtype=torch.float32)
+                pil_rt = engine.decode_packed_to_pil(z_rt)
+                z_rt = engine.encode_pil_to_packed(pil_rt)
+            pe_k, pm_k = engine.encode_dual_prompt(pil_rt, rng.choice(KEEP_PROMPTS))
+            x_id = torch.randn((1, engine.seq_len, engine.latent_dim), device=engine.device, dtype=torch.float32)
 
-        eng.pipe.transformer.train()
+        engine.pipe.transformer.train()
         id_losses = []
         step_weights = [0.15, 0.20, 0.25, 0.40] if num_steps == 4 else [1.0 / num_steps] * num_steps
         for k in range(num_steps):
             s_cur = float(sigmas[k].item())
             s_nxt = float(sigmas[k + 1].item())
-            x_in = x_id.detach().to(eng.dtype)
-            v_id = eng.predict_velocity(x_in, torch.tensor([s_cur], device=eng.device), z_rt, pe_k, pm_k).float()
+            x_in = x_id.detach().to(engine.dtype)
+            v_id = engine.predict_velocity(x_in, torch.tensor([s_cur], device=engine.device), z_rt, pe_k, pm_k).float()
             xhat_id = x_in.float() - s_cur * v_id
             loss_k = F.mse_loss(xhat_id, i0_packed.float(), reduction="mean")
             (vae_id_weight * step_weights[k] * loss_k).backward()
@@ -481,13 +470,13 @@ def run_student_step(
                 x_id = x_id.detach() + (s_nxt - s_cur) * v_id.detach()
         id_val = float(np.mean(id_losses))
 
-    gn = float(torch.nn.utils.clip_grad_norm_(eng.student_lora_params(), grad_clip).item())
+    grad_norm = float(torch.nn.utils.clip_grad_norm_(engine.student_lora_params(), grad_clip).item())
     opt_stu.step()
     opt_stu.zero_grad(set_to_none=True)
     return {
         "dmd_g_abs": float(np.mean(dmd_norms)),
         "vae_id_loss": id_val,
-        "stu_gn": gn,
+        "stu_gn": grad_norm,
         "exit_step": float(exit_step),
         "rts": float(rts),
     }
@@ -526,14 +515,14 @@ def main() -> None:
         flush=True,
     )
 
-    eng = Qwen2511ForceEditEngine(
+    engine = Qwen2511ForceEditEngine(
         device=args.device,
         lora_rank=args.lora_rank,
         resolution=args.resolution,
         grad_ckpt=True,
     )
-    opt_stu = torch.optim.AdamW(eng.student_lora_params(), lr=args.student_lr, betas=(0.0, 0.999), weight_decay=args.weight_decay)
-    opt_aux = torch.optim.AdamW(eng.aux_lora_params(), lr=args.aux_lr, betas=(0.0, 0.999), weight_decay=args.weight_decay)
+    opt_stu = torch.optim.AdamW(engine.student_lora_params(), lr=args.student_lr, betas=(0.0, 0.999), weight_decay=args.weight_decay)
+    opt_aux = torch.optim.AdamW(engine.aux_lora_params(), lr=args.aux_lr, betas=(0.0, 0.999), weight_decay=args.weight_decay)
 
     src_cache: Dict[str, Tuple[Image.Image, torch.Tensor]] = {}
 
@@ -541,9 +530,9 @@ def main() -> None:
         sid = ch["sid"]
         if sid not in src_cache:
             pil = Image.open(ch["source_path"]).convert("RGB").resize((args.resolution, args.resolution), Image.LANCZOS)
-            src_cache[sid] = (pil, eng.encode_pil_to_packed(pil).cpu())
+            src_cache[sid] = (pil, engine.encode_pil_to_packed(pil).cpu())
         pil, z0_c = src_cache[sid]
-        return pil, z0_c.to(eng.device)
+        return pil, z0_c.to(engine.device)
 
     log_path = out_dir / "train_log.jsonl"
     student_updates = 0
@@ -559,7 +548,7 @@ def main() -> None:
             pil_s, z0_s = get_source(ch_s)
             rec.update(
                 run_student_step(
-                    eng, opt_stu, ch_s, pil_s, z0_s,
+                    engine, opt_stu, ch_s, pil_s, z0_s,
                     num_steps=args.num_steps,
                     cfg_scale=args.cfg_scale,
                     p_pixel_rt=args.p_pixel_rt,
@@ -575,7 +564,7 @@ def main() -> None:
         pil_a, z0_a = get_source(ch_a)
         rec.update(
             run_aux_step(
-                eng, opt_aux, ch_a, pil_a, z0_a,
+                engine, opt_aux, ch_a, pil_a, z0_a,
                 num_steps=args.num_steps,
                 p_pixel_rt=args.p_pixel_rt,
                 grad_clip=args.grad_clip,
@@ -583,7 +572,7 @@ def main() -> None:
             )
         )
         rec["iter_sec"] = round(time.time() - t_it, 2)
-        rec["vram_peak_gb"] = round(torch.cuda.max_memory_allocated(eng.device) / 1e9, 2)
+        rec["vram_peak_gb"] = round(torch.cuda.max_memory_allocated(engine.device) / 1e9, 2)
         append_jsonl(log_path, rec)
 
         if do_stu or it <= 5 or it % 10 == 0 or it == args.total_iters:
@@ -591,9 +580,9 @@ def main() -> None:
             print(f"[iter {it:03d}/{args.total_iters}] aux={rec['aux_loss']:.4f}{stu_str} | {rec['iter_sec']:.1f}s/it", flush=True)
 
         if do_stu and (student_updates % args.save_every_student == 0):
-            print(f"  -> Saved checkpoint: {eng.save_student_lora(out_dir, f'student_step{student_updates:03d}')}", flush=True)
+            print(f"  -> Saved checkpoint: {engine.save_student_lora(out_dir, f'student_step{student_updates:03d}')}", flush=True)
 
-    final_p = eng.save_student_lora(out_dir, "final")
+    final_p = engine.save_student_lora(out_dir, "final")
     print(f"\nTraining complete: {student_updates} student updates in {(time.time() - t_start) / 60:.1f}m -> {final_p}", flush=True)
 
 

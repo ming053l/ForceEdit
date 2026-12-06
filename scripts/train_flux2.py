@@ -62,19 +62,19 @@ def collect_rollout(
     n_rts = 0
 
     for idx, turn in enumerate(turns):
-        pe, ti = backend.get_prompt_embeds(turn["instruction"])
+        prompt_embeds, text_ids = backend.get_prompt_embeds(turn["instruction"])
         x = torch.randn(z0_packed.shape, device=backend.device, dtype=torch.float32)
 
         for k in range(exit_step):
             s_cur, s_nxt = sigmas[k], sigmas[k + 1]
             v = backend.predict_velocity(
-                backend.student, x.to(backend.dtype), latent_ids, s_cur.expand(1), cur_cond, cond_ids, pe, ti
+                backend.student, x.to(backend.dtype), latent_ids, s_cur.expand(1), cur_cond, cond_ids, prompt_embeds, text_ids
             )
             x = x + (s_nxt - s_cur) * v.float()
 
         x_s = x.clone()
         v_s = backend.predict_velocity(
-            backend.student, x_s.to(backend.dtype), latent_ids, sigmas[exit_step].expand(1), cur_cond, cond_ids, pe, ti
+            backend.student, x_s.to(backend.dtype), latent_ids, sigmas[exit_step].expand(1), cur_cond, cond_ids, prompt_embeds, text_ids
         ).float()
         cur_conds.append(cur_cond)
         x_s_list.append(x_s.to(backend.dtype))
@@ -85,7 +85,7 @@ def collect_rollout(
             for k in range(exit_step + 1, num_steps):
                 s_cur, s_nxt = sigmas[k], sigmas[k + 1]
                 v = backend.predict_velocity(
-                    backend.student, x_next.to(backend.dtype), latent_ids, s_cur.expand(1), cur_cond, cond_ids, pe, ti
+                    backend.student, x_next.to(backend.dtype), latent_ids, s_cur.expand(1), cur_cond, cond_ids, prompt_embeds, text_ids
                 )
                 x_next = x_next + (s_nxt - s_cur) * v.float()
             nxt = x_next.to(backend.dtype)
@@ -136,15 +136,15 @@ def run_aux_step(
         tau_v = tau.view(mb, 1, 1)
         x_tau = (1.0 - tau_v) * xhat_mb + tau_v * eps
 
-        pe_hs, ti_hs = zip(*(backend.get_prompt_embeds(turns[i]["compound"]) for i in range(start, end)))
+        compound_embeds, compound_ids = zip(*(backend.get_prompt_embeds(turns[i]["compound"]) for i in range(start, end)))
         v_aux = backend.predict_aux_velocity(
             x_tau.to(backend.dtype),
             latent_ids.expand(mb, -1, -1),
             tau,
             z0_packed.expand(mb, -1, -1),
             cond_ids.expand(mb, -1, -1),
-            torch.cat(pe_hs, dim=0),
-            torch.cat(ti_hs, dim=0),
+            torch.cat(compound_embeds, dim=0),
+            torch.cat(compound_ids, dim=0),
         ).float()
         loss = F.mse_loss(v_aux, eps - xhat_mb, reduction="mean")
         (loss * (mb / n_turns)).backward()
@@ -165,8 +165,8 @@ def run_student_step(
     cond_ids: torch.Tensor,
     h_lat: int,
     w_lat: int,
-    pe_empty: torch.Tensor,
-    ti_empty: torch.Tensor,
+    empty_embeds: torch.Tensor,
+    empty_ids: torch.Tensor,
     args: argparse.Namespace,
     rng: random.Random,
 ) -> Dict[str, float]:
@@ -187,8 +187,8 @@ def run_student_step(
     for start in range(0, n_turns, args.microbatch):
         end = min(n_turns, start + args.microbatch)
         mb = end - start
-        l_mb = latent_ids.expand(mb, -1, -1)
-        c_mb = cond_ids.expand(mb, -1, -1)
+        latent_ids_mb = latent_ids.expand(mb, -1, -1)
+        cond_ids_mb = cond_ids.expand(mb, -1, -1)
 
         with torch.no_grad():
             xhat_det = torch.cat(xhat_det_list[start:end], dim=0).float()
@@ -197,15 +197,15 @@ def run_student_step(
             tau_v = tau.view(mb, 1, 1)
             x_tau = (1.0 - tau_v) * xhat_det + tau_v * eps
 
-            pe_hs, ti_hs = zip(*(backend.get_prompt_embeds(turns[i]["compound"]) for i in range(start, end)))
-            pe_h_mb, ti_h_mb = torch.cat(pe_hs, dim=0), torch.cat(ti_hs, dim=0)
+            compound_embeds, compound_ids = zip(*(backend.get_prompt_embeds(turns[i]["compound"]) for i in range(start, end)))
+            compound_embeds_mb = torch.cat(compound_embeds, dim=0)
+            compound_ids_mb = torch.cat(compound_ids, dim=0)
             z0_mb = z0_packed.expand(mb, -1, -1)
 
             backend.base_transformer.disable_adapters()
             try:
                 use_cfg = abs(args.cfg_scale - 1.0) > 1e-6
                 if use_cfg and args.batch_cfg:
-                    # Single batched [cond, uncond] teacher forward cuts dispatch & weight-read overhead
                     x_both = torch.cat([x_tau, x_tau], dim=0).to(backend.dtype)
                     v_both = backend.predict_velocity(
                         backend.base_transformer,
@@ -214,25 +214,32 @@ def run_student_step(
                         torch.cat([tau, tau], dim=0),
                         z0_packed.expand(2 * mb, -1, -1),
                         cond_ids.expand(2 * mb, -1, -1),
-                        torch.cat([pe_h_mb, pe_empty.expand(mb, -1, -1)], dim=0),
-                        torch.cat([ti_h_mb, ti_empty.expand(mb, -1, -1)], dim=0),
+                        torch.cat([compound_embeds_mb, empty_embeds.expand(mb, -1, -1)], dim=0),
+                        torch.cat([compound_ids_mb, empty_ids.expand(mb, -1, -1)], dim=0),
                     ).float()
                     v_cond, v_unc = v_both.chunk(2, dim=0)
                     v_teacher = v_unc + args.cfg_scale * (v_cond - v_unc)
                 else:
                     v_cond = backend.predict_velocity(
-                        backend.base_transformer, x_tau.to(backend.dtype), l_mb, tau, z0_mb, c_mb, pe_h_mb, ti_h_mb
+                        backend.base_transformer,
+                        x_tau.to(backend.dtype),
+                        latent_ids_mb,
+                        tau,
+                        z0_mb,
+                        cond_ids_mb,
+                        compound_embeds_mb,
+                        compound_ids_mb,
                     ).float()
                     if use_cfg:
                         v_unc = backend.predict_velocity(
                             backend.base_transformer,
                             x_tau.to(backend.dtype),
-                            l_mb,
+                            latent_ids_mb,
                             tau,
                             z0_mb,
-                            c_mb,
-                            pe_empty.expand(mb, -1, -1),
-                            ti_empty.expand(mb, -1, -1),
+                            cond_ids_mb,
+                            empty_embeds.expand(mb, -1, -1),
+                            empty_ids.expand(mb, -1, -1),
                         ).float()
                         v_teacher = v_unc + args.cfg_scale * (v_cond - v_unc)
                     else:
@@ -241,7 +248,7 @@ def run_student_step(
                 backend.base_transformer.enable_adapters()
 
             v_aux = backend.predict_aux_velocity(
-                x_tau.to(backend.dtype), l_mb, tau, z0_mb, c_mb, pe_h_mb, ti_h_mb
+                x_tau.to(backend.dtype), latent_ids_mb, tau, z0_mb, cond_ids_mb, compound_embeds_mb, compound_ids_mb
             ).float()
 
             x0_teacher = x_tau - tau_v * v_teacher
@@ -258,9 +265,16 @@ def run_student_step(
 
         x_s_mb = torch.cat(x_s_list[start:end], dim=0)
         cond_mb = torch.cat(cur_conds[start:end], dim=0)
-        pe_cs, ti_cs = zip(*(backend.get_prompt_embeds(turns[i]["instruction"]) for i in range(start, end)))
+        inst_embeds, inst_ids = zip(*(backend.get_prompt_embeds(turns[i]["instruction"]) for i in range(start, end)))
         v_s = backend.predict_velocity(
-            backend.student, x_s_mb, l_mb, s_exit_t.expand(mb), cond_mb, c_mb, torch.cat(pe_cs, dim=0), torch.cat(ti_cs, dim=0)
+            backend.student,
+            x_s_mb,
+            latent_ids_mb,
+            s_exit_t.expand(mb),
+            cond_mb,
+            cond_ids_mb,
+            torch.cat(inst_embeds, dim=0),
+            torch.cat(inst_ids, dim=0),
         ).float()
         xhat = x_s_mb.float() - s_exit * v_s
         (0.5 * F.mse_loss(xhat, target_dmd, reduction="mean") * (mb / n_turns)).backward()
@@ -273,21 +287,20 @@ def run_student_step(
             for _ in range(rng.choice([1, 1, 2])):
                 z0_rt = backend.pixel_roundtrip_packed(z0_rt, latent_ids, h_lat, w_lat)
             if args.keep_noise_std > 0.0:
-                # Contractive Jacobian-Frobenius regularization: E||T(z0 + delta) - z0||^2
                 z0_rt = (z0_rt.float() + args.keep_noise_std * torch.randn_like(z0_rt, dtype=torch.float32)).to(z0_rt.dtype)
-            pe_keep, ti_keep = backend.get_prompt_embeds(rng.choice(KEEP_PROMPTS))
+            keep_embeds, keep_ids = backend.get_prompt_embeds(rng.choice(KEEP_PROMPTS))
             sigmas = backend.get_sigmas(image_seq_len=z0_packed.shape[1], num_steps=args.num_steps)
             s_id = float(sigmas[id_exit].item())
             x_id = torch.randn(z0_packed.shape, device=backend.device, dtype=torch.float32)
             for k in range(id_exit):
                 s_cur, s_nxt = sigmas[k], sigmas[k + 1]
                 v_tmp = backend.predict_velocity(
-                    backend.student, x_id.to(backend.dtype), latent_ids, s_cur.expand(1), z0_rt, cond_ids, pe_keep, ti_keep
+                    backend.student, x_id.to(backend.dtype), latent_ids, s_cur.expand(1), z0_rt, cond_ids, keep_embeds, keep_ids
                 )
                 x_id = x_id + (s_nxt - s_cur) * v_tmp.float()
             x_id_s = x_id.to(backend.dtype)
         v_id = backend.predict_velocity(
-            backend.student, x_id_s, latent_ids, torch.tensor([s_id], device=backend.device), z0_rt, cond_ids, pe_keep, ti_keep
+            backend.student, x_id_s, latent_ids, torch.tensor([s_id], device=backend.device), z0_rt, cond_ids, keep_embeds, keep_ids
         ).float()
         loss_id = F.mse_loss(x_id_s.float() - s_id * v_id, z0_packed.float(), reduction="mean")
         (args.identity_weight * loss_id).backward()
@@ -370,7 +383,7 @@ def main() -> None:
         gc.collect()
         torch.cuda.empty_cache()
 
-    pe_empty, ti_empty = backend.get_prompt_embeds("")
+    empty_embeds, empty_ids = backend.get_prompt_embeds("")
     backend.load_base_teacher(aux_lora_rank=args.lora_rank)
     if args.grad_ckpt:
         backend.student.enable_gradient_checkpointing()
@@ -408,26 +421,29 @@ def main() -> None:
         do_stu = should_run_student(it, args.warmup_iters, args.student_interval)
         if do_stu:
             ch_s = rng.choice(chains)
-            z0_s, l_ids, c_ids, h_l, w_l = get_source(ch_s)
-            rec.update(run_student_step(backend, opt_student, ch_s, z0_s, l_ids, c_ids, h_l, w_l, pe_empty, ti_empty, args, rng))
+            z0_s, latent_ids, cond_ids, h_lat, w_lat = get_source(ch_s)
+            rec.update(
+                run_student_step(
+                    backend, opt_student, ch_s, z0_s, latent_ids, cond_ids, h_lat, w_lat, empty_embeds, empty_ids, args, rng
+                )
+            )
             student_updates += 1
             rec["student_update"] = student_updates
-            # Invalidate rollout replay cache right after student weights update
             replay_slot = None
             replay_uses = 0
 
         if args.rollout_reuse_steps > 1 and replay_slot is not None and replay_uses < args.rollout_reuse_steps:
-            ch_a, z0_a, l_ids, c_ids, h_l, w_l, cached_xhats = replay_slot
+            ch_a, z0_a, latent_ids, cond_ids, h_lat, w_lat, cached_xhats = replay_slot
             aux_rec, _ = run_aux_step(
-                backend, opt_aux, ch_a, z0_a, l_ids, c_ids, h_l, w_l, args, rng, cached_xhat_list=cached_xhats
+                backend, opt_aux, ch_a, z0_a, latent_ids, cond_ids, h_lat, w_lat, args, rng, cached_xhat_list=cached_xhats
             )
             replay_uses += 1
         else:
             ch_a = rng.choice(chains)
-            z0_a, l_ids, c_ids, h_l, w_l = get_source(ch_a)
-            aux_rec, fresh_xhats = run_aux_step(backend, opt_aux, ch_a, z0_a, l_ids, c_ids, h_l, w_l, args, rng)
+            z0_a, latent_ids, cond_ids, h_lat, w_lat = get_source(ch_a)
+            aux_rec, fresh_xhats = run_aux_step(backend, opt_aux, ch_a, z0_a, latent_ids, cond_ids, h_lat, w_lat, args, rng)
             if args.rollout_reuse_steps > 1:
-                replay_slot = (ch_a, z0_a, l_ids, c_ids, h_l, w_l, fresh_xhats)
+                replay_slot = (ch_a, z0_a, latent_ids, cond_ids, h_lat, w_lat, fresh_xhats)
                 replay_uses = 1
         rec.update(aux_rec)
         rec["iter_sec"] = round(time.time() - t_it, 2)

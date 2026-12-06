@@ -1,4 +1,4 @@
-"""ForceEdit: Scaling Multi-Turn Image Editing to 1,000 Turns by Decoupling Bias and State."""
+"""ForceEdit: Scaling Multi-Turn Image Editing to 1,000 Turns."""
 from __future__ import annotations
 
 from .config import DSFConfig, PABConfig
@@ -10,7 +10,7 @@ from .debias import (
 )
 from .flux2 import Flux2KleinBackend, export_diffusers_lora, load_forceedit_lora
 from .pab import (
-    ProgressiveAnchorCanvas,
+    ProgressiveAnchor,
     blend_dual_encoder_rgb,
     compute_lab_pab_tensor,
     detect_lab_edit_mask,
@@ -29,7 +29,7 @@ __all__ = [
     "Flux2KleinBackend",
     "ForceEditSession",
     "PABConfig",
-    "ProgressiveAnchorCanvas",
+    "ProgressiveAnchor",
     "blend_dual_encoder_rgb",
     "compute_dmd_target",
     "compute_lab_pab_tensor",

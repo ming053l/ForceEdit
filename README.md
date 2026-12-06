@@ -40,7 +40,7 @@ Chain 15–1,000 sequential image edits without color drift, neon over-saturatio
 | 🔁 **Pixel-space re-encoding resilience** | Trains directly on decoded, 8-bit quantized, re-encoded rollouts (PNG & lossy JPEG-90 robust) |
 | ⚓ **Progressive Anchor Blending (PAB)** | Blends an evolving progressive anchor *before* denoising at $O(1)$ token cost: deletions stay gone, seams harmonize via self-attention |
 | 🔄 **Automatic global reset** | Detects scene-wide relighting, style transfers, and background replacements and resets the anchor cleanly |
-| ⚡ **4–8 steps, O(1) cost** | Runs at **4–8 steps** with zero extra VRAM (`0.78–1.30 s/turn` over 100 turns), outpacing saturated 8-image KV MT Forcing (**1.2×**) and 30–50-step rollout tuning / video-prior editors by **5.4–22×** |
+| ⚡ **Lightweight, constant-memory** | Runs at **4–8 steps** with zero extra tokens (`0.78–1.30 s/turn` over 100 turns) and negligible overhead across long horizons |
 | 🧩 **Backbone-agnostic plug-in** | Verified zero-shot across latent MMDiTs (`FLUX.2-klein-4B/9B`), dual-encoder (`Qwen-Image-Edit-2511`), and VAE-free (`SenseNova-U1.5-8B-MoT`) |
 
 ### News
@@ -77,9 +77,11 @@ pipe = Flux2KleinPipeline.from_pretrained(
     torch_dtype=torch.bfloat16,
 ).to("cuda")
 
-# Optional: merge a trained DSF LoRA checkpoint at zero extra latency.
-# Omit this line to run in pure training-free PAB-only mode!
-# load_forceedit_lora(pipe, "checkpoints/forceedit_klein4b/final", scale=0.75, fuse=True)
+# Optional: load & merge a pretrained DSF LoRA from Hugging Face (`ming0531/ForceEdit`) at zero extra latency.
+# Omit these lines to run in pure training-free PAB-only mode.
+# from huggingface_hub import hf_hub_download
+# lora_path = hf_hub_download("ming0531/ForceEdit", "flux2_klein_4b/pytorch_lora_weights.safetensors")
+# load_forceedit_lora(pipe, lora_path, scale=0.75, fuse=True)
 
 source = Image.open("source.png").convert("RGB")
 session = ForceEditSession(
@@ -133,10 +135,10 @@ python scripts/infer.py \
 
 <p align="center"><img src="docs/architecture.png" width="900" alt="ForceEdit architecture: (a) Debiased Self-Forcing training and (b) Progressive Anchor Blending inference"></p>
 
-Viewing multi-turn editing as an autoregressive process reveals two orthogonal failures at different levels: **operator-level error accumulation** (codec residuals plus uniform CFG teacher color bias compounding linearly across turns) and **state-level anchoring conflict** (static source conditioning resurrecting removed objects and stalling global edits).
+Viewing multi-turn editing as an autoregressive process reveals two orthogonal failures at different levels: **operator-level error accumulation** (codec residuals plus uniform CFG teacher color bias compounding linearly across turns) and **state-level transport conflict** (static source conditioning resurrecting removed objects and stalling global edits).
 
-- **Training — Debiased Self-Forcing (DSF)** (`forceedit/debias.py`, `scripts/train_*.py`): Runs pixel-space re-encoded multi-turn rollouts from the clean origin $z_0$, queries an origin-conditioned guided teacher and auxiliary critic at a randomly sampled denoising exit step $s$, and subtracts the uniform teacher shift estimated strictly over unedited tokens (median or adaptive 1D Otsu). A compact rank-16 LoRA adapts with minimal data and compute (<1.5 GPU-hours) and merges directly into the base weights $\theta^\star$ at zero inference overhead.
-- **Inference — Progressive Anchor Blending (PAB)** (`forceedit/pab.py`, `forceedit/session.py`): Maintains a progressive anchor initialized at $z_0$. Before each turn, PAB blends the anchor into the single conditioning state ($\lambda_{\text{anchor}} = 0.90$, zero extra transformer tokens) so self-attention harmonizes seams; afterward, a drift-invariant edit mask (CIE Lab or zero-decode latent RMS+Sobel) commits newly edited tokens, while a global reset gate refreshes the anchor cleanly on scene-wide edits.
+- **Training: Debiased Self-Forcing (DSF)** (`forceedit/debias.py`, `scripts/train_*.py`): Runs pixel-space re-encoded multi-turn rollouts from the clean origin $z_0$, queries an origin-conditioned guided teacher and auxiliary critic at a randomly sampled denoising exit step $s$, and subtracts the uniform teacher shift estimated strictly over unedited tokens (median or adaptive 1D Otsu). A compact rank-16 LoRA adapts with minimal data and compute (<1.5 GPU-hours) and merges directly into the base weights $\theta^\star$ at zero inference overhead.
+- **Inference: Progressive Anchor Blending (PAB)** (`forceedit/pab.py`, `forceedit/session.py`): Maintains a single progressive anchor initialized at $z_0$. Before each turn, PAB blends the anchor into the single conditioning state ($\lambda_{\text{anchor}} = 0.90$, zero extra transformer tokens) so self-attention harmonizes seams; afterward, a drift-invariant edit mask (CIE Lab or zero-decode latent RMS+Sobel) commits newly edited tokens, while a global reset gate refreshes the anchor cleanly on scene-wide edits.
 
 <p align="center"><img src="docs/toy_dynamics.png" width="900" alt="Autoregressive drift diagnosis: Vanilla over-saturation vs Source conditioning resurrection vs ForceEdit"></p>
 
@@ -151,26 +153,28 @@ Zero-shot evaluation across four architectures (`512×512`, pixel-space re-encod
 | **FLUX.2-klein-4B** | Vanilla | 4 | 28.01 | 0.0330 | 5.45 | 0.3805 | 3.93 | 689 ms (100t) |
 | | PAB only (training-free) | 4 | 32.53 | 0.0143 | 3.42 | 0.3014 | **4.47** | 701 ms (100t) |
 | | **ForceEdit (Ours)** | **4** | **41.31** | **0.0038** | **1.23** | **0.2805** | **4.47** | **782 ms (1.13×)** |
-| **FLUX.2-klein-9B** | Vanilla | 4 | 29.07 | 0.0279 | 4.51 | 0.3906 | 4.11 | — |
+| **FLUX.2-klein-9B** | Vanilla | 4 | 29.07 | 0.0279 | 4.51 | 0.3906 | 4.11 | - |
 | | MT-OPSD (30-step LoRA) | 30 | 30.54 | 0.0349 | 4.00 | 0.4182 | 3.65 | 14.30 s (15.9×, 30t) |
 | | TailSteer (50-step full) | 50 | 32.83 | 0.0190 | 2.75 | 0.3758 | 4.35 | 19.68 s (21.8×, 30t) |
 | | **ForceEdit (Ours)** | **4** | **41.76** | **0.0029** | **1.19** | **0.3143** | **4.47** | **0.90 s (1.0×, 100t)** |
-| **Qwen-Image-Edit-2511** | Vanilla | 4 | 23.57 | 0.1835 | 7.70 | 0.4227 | 4.31 | — |
+| **Qwen-Image-Edit-2511** | Vanilla | 4 | 23.57 | 0.1835 | 7.70 | 0.4227 | 4.31 | - |
 | | MT-OPSD (30-step LoRA) | 30 | 27.75 | 0.0598 | 4.85 | 0.4428 | 4.35 | 17.77 s (13.7×, 30t) |
 | | **ForceEdit (Ours)** | **4** | **32.87** | **0.0546** | **3.32** | **0.3711** | **4.44** | **1.30 s (1.0×, 100t)** |
-| **SenseNova-U1.5-8B** | Vanilla | 8 | 29.47 | 0.0496 | 3.73 | 0.4695 | 4.14 | — |
+| **SenseNova-U1.5-8B** | Vanilla | 8 | 29.47 | 0.0496 | 3.73 | 0.4695 | 4.14 | - |
 | | TailSteer (50-step full) | 50 | 27.06 | 0.0910 | 5.24 | 0.6134 | 2.97 | 5.91 s (5.4×, 100t) |
 | | MT Forcing (8-step full, FIFO8 KV) | 8 | 25.39 | 0.0824 | 4.55 | **0.2956** | 4.34 | 1.33 s (1.2×, 100t) |
 | | **ForceEdit (Ours)** | **8** | **43.82** | **0.0051** | **0.88** | 0.3206 | **4.40** | **1.09 s (1.0×, 100t)** |
 | **VINCIE-3B** (video) | Video-prior (10M videos) | 50 | 28.02 | 0.0711 | 4.94 | 0.5022 | 2.56 | 26.40 s (>18×, 30t; 49.1 s @ T30) |
 
-On **10-Turn Add & Preserve** (100 images × 10 cumulative edits), ForceEdit holds a flat #1 plateau on both `FLUX.2-klein-9B` (**+15.9 dB** over vanilla: `16.13 → 32.04 dB`, **121×** lower DINOv2 `0.2329 → 0.0019`, `3.58 ΔE` at `9.80% COA@10`) and `SenseNova-U1.5-8B-MoT` (**+13.0 dB** over vanilla and **+3.02 dB** over MT Forcing: `29.15 dB` PSNR, `0.877` SSIM, `0.087` LPIPS, `0.0124` DINOv2 at `78.00% COA@10` vs. MT Forcing's `10.10%`), and remains completely photorealistic through **1,000 sequential turns** (`ΔE = 6.55`, Turn-100 `DINO = 0.063`, Turn-500 `DINO = 0.095`).
+On **10-Turn Add & Preserve** (100 images × 10 cumulative edits), ForceEdit holds a flat #1 plateau on both `FLUX.2-klein-9B` (**+15.9 dB** over vanilla: `16.13 → 32.04 dB`, **3.852 DRS**, **9.96 CC**, `3.58 ΔE` at `9.80% COA@10`) and `SenseNova-U1.5-8B-MoT` (**+13.0 dB** over vanilla and **+3.02 dB** over MT Forcing: `29.15 dB` PSNR, **4.170 DRS**, `9.35 CC`, `0.877` SSIM at `78.00% COA@10` vs. MT Forcing's `10.10%`). On **ActiveEdit-1000** (1,000 consecutive active edits on `FLUX.2-klein-9B`), ForceEdit sustains `23.51 dB` PSNR, `0.813` SSIM, `0.068` DINOv2, `100.0%` edit adherence, and `4.13` DRS at Turn 1,000, while vanilla (`0.168` SSIM), MT Forcing (`0.253`), and Emu Edit (`0.517`) collapse.
+
+<p align="center"><img src="docs/activeedit_1000.png" width="900" alt="ActiveEdit-1000: 1,000 consecutive active edits on FLUX.2-klein-9B"></p>
 
 ---
 
 ## Training DSF LoRAs
 
-DSF requires only source images and sequential instructions (plus compound prompts — no paired edit targets). See [`examples/example_chain.json`](examples/example_chain.json) for the training JSON format.
+DSF requires only source images and sequential instructions (plus compound prompts, with no paired edit targets). See [`examples/example_chain.json`](examples/example_chain.json) for the training JSON format.
 
 ```bash
 # FLUX.2-klein-4B (<1.5 GPU-h on 1 GPU)
@@ -213,6 +217,7 @@ ForceEdit/
 │   ├── metrics.py                # Masked PSNR, CIE Lab ΔE, LPIPS, and DINOv2
 │   ├── pab.py                    # Progressive Anchor Blending (Lab/latent detectors & dual-encoder sync)
 │   ├── session.py                # Drop-in ForceEditSession for diffusers.Flux2KleinPipeline
+│   ├── solvers.py                # Rectified-flow ODE solvers (Euler, AB2) & curvature early stopping
 │   └── training.py               # Shared DSF training CLI, seeding, keep prompts, logging
 ├── scripts/
 │   ├── baselines.py              # Training-free baselines (Emu Edit, VAE-LFA, FreqEdit)

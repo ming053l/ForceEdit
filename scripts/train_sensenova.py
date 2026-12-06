@@ -1,30 +1,21 @@
 #!/usr/bin/env python3
-"""Debiased Self-Forcing LoRA Trainer for VAE-free SenseNova-U1.5-8B-MoT (ForceEdit Full).
+"""Debiased Self-Forcing (DSF) LoRA trainer for VAE-free SenseNova-U1.5-8B-MoT.
 
-Dedicated per-backbone training (NEVER cross-used across backbones):
+Architecture layout:
   - Student (`cuda:0`, ~42 GB):
-      * Base `sensenova/SenseNova-U1.5-8B-MoT` (bf16) + merged official
-        `SenseNova-U1.5-8B-MoT-LoRA-8step-V2.safetensors` (8-step, cfg=1.0, shift=3.0).
-      * In-place PEFT rank-16 `fp32` LoRA (`student_fe`) injected ONLY into the 42-layer
-        generation-expert projections (`self_attn.{q,k,v,o}_proj_mot_gen` + `mlp_mot_gen.{gate,up,down}_proj`,
-        294 linear modules, ~50.9M params — exact parity with official SenseNova LoRAs).
-  - Frozen Base Teacher & Trainable Auxiliary Critic (`cuda:1`, ~42 GB):
-      * Untouched `sensenova/SenseNova-U1.5-8B-MoT` (bf16, NO 8-step LoRA) with ONE
-        toggleable in-place PEFT rank-16 `fp32` LoRA (`aux_critic`) on the exact same 294 modules.
-      * Teacher mode (`enable_adapters(False)`): pure undistilled base model with official
-        SenseNova-U1.5 editing CFG (`cfg_scale=4.0, img_cfg_scale=1.0`).
-      * Aux Critic mode (`enable_adapters(True)`): tracks student's multi-turn output distribution.
-  - Pixel-Space Self-Forcing Rollout (`t: 0 [noise] -> 1 [clean]`, `noise_scale=2.0` @ 512x512):
-      * Exact 8-bit uint8 RGB pixel round trips between multi-turn rollout steps.
-      * Late-skewed exit step `s in {4,5,6,7}` (`t in {0.25, 0.357, 0.50, 0.70}`).
-      * Corollary 1 Adaptive Bimodal 1D Otsu Global RGB Color-Bias Removal on Teacher CFG predictions
-        (spatially uniform 3-ch RGB shift over Otsu background patches -> zero 32x32 block artifact).
-      * All-8-step Pixel-Space Identity Preservation Anchor (`I_0 + keep prompt -> exact I_0`).
+      * Base `sensenova/SenseNova-U1.5-8B-MoT` (bf16) with merged official 8-step V2 LoRA.
+      * Trainable rank-16 fp32 LoRA (`student_fe`) on the 294 generation-expert linear layers.
+  - Teacher & Auxiliary Critic (`cuda:1`, ~42 GB):
+      * Untouched base `sensenova/SenseNova-U1.5-8B-MoT` (bf16) with one toggleable rank-16
+        fp32 LoRA (`aux_critic`) on the same 294 generation-expert modules.
+      * Teacher mode (adapters disabled): undistilled base model with official editing CFG.
+      * Aux Critic mode (adapters enabled): tracks the student rollout distribution.
+  - Pixel-space self-forcing rollouts (`t: 0 -> 1`), adaptive 1D Otsu global RGB teacher
+    bias removal, and an all-8-step pixel-space identity anchor.
 """
 from __future__ import annotations
 
 import argparse
-import gc
 import json
 import math
 import os
@@ -356,14 +347,9 @@ class SenseNovaForceEditEngine:
         return st_path
 
 
-def sample_late_exit_step_8(rng: random.Random) -> int:
-    """Late-skewed exit step in {4, 5, 6, 7} for 8-step SenseNova (t in {0.25, 0.357, 0.50, 0.70})."""
-    return rng.choices([4, 5, 6, 7], weights=[0.10, 0.20, 0.30, 0.40], k=1)[0]
-
-
 @torch.no_grad()
 def collect_student_rollout(
-    eng: SenseNovaForceEditEngine,
+    engine: SenseNovaForceEditEngine,
     chain: Dict[str, Any],
     pil0: Image.Image,
     exit_step: int,
@@ -371,50 +357,49 @@ def collect_student_rollout(
 ) -> Tuple[List[torch.Tensor], List[torch.Tensor], List[Optional[SenseNovaPrefixCache]], float]:
     """Run multi-turn 8-step student self-forcing rollout with exact 8-bit RGB pixel round trips."""
     turns = chain["turns"]
-    E = len(turns)
-    t_exit = float(eng.timesteps[exit_step].item())
-    t_after = float(eng.timesteps[exit_step + 1].item())
+    n_turns = len(turns)
+    t_exit = float(engine.timesteps[exit_step].item())
+    t_after = float(engine.timesteps[exit_step + 1].item())
 
-    eng.student.eval()
+    engine.student.eval()
     cur_pil = pil0
     img_s_list: List[torch.Tensor] = []
     zhat_list: List[torch.Tensor] = []
     prefixes: List[Optional[SenseNovaPrefixCache]] = []
 
-    for e_idx, turn in enumerate(turns):
-        pref = eng.build_prefix_cache(eng.student, cur_pil, turn["instruction"], is_img_uncond=False, device=eng.stu_dev)
-        prepare_flash_kv_cache(pref.pkv, current_len=eng.seq_len, batch_size=1)
+    for turn_idx, turn in enumerate(turns):
+        pref = engine.build_prefix_cache(engine.student, cur_pil, turn["instruction"], is_img_uncond=False, device=engine.stu_dev)
+        prepare_flash_kv_cache(pref.pkv, current_len=engine.seq_len, batch_size=1)
 
-        img_t = eng.noise_scale * torch.randn((1, 3, eng.res, eng.res), device=eng.stu_dev, dtype=torch.float32)
+        img_t = engine.noise_scale * torch.randn((1, 3, engine.res, engine.res), device=engine.stu_dev, dtype=torch.float32)
         for k in range(exit_step):
-            t_cur = float(eng.timesteps[k].item())
-            t_nxt = float(eng.timesteps[k + 1].item())
-            v, _, z = eng.predict_v_and_x1(eng.student, img_t, t_cur, pref, eng.gen_grid_hw_stu, requires_grad_path=False)
+            t_cur = float(engine.timesteps[k].item())
+            t_nxt = float(engine.timesteps[k + 1].item())
+            v, _, z = engine.predict_v_and_x1(engine.student, img_t, t_cur, pref, engine.gen_grid_hw_stu, requires_grad_path=False)
             z_nxt = z + (t_nxt - t_cur) * v
-            img_t = eng.student.unpatchify(z_nxt, eng.full_patch, eng.res, eng.res)
+            img_t = engine.student.unpatchify(z_nxt, engine.full_patch, engine.res, engine.res)
 
         img_s = img_t.clone()
-        v_s, zhat_e, z_s = eng.predict_v_and_x1(
-            eng.student, img_s, t_exit, pref, eng.gen_grid_hw_stu, requires_grad_path=False
+        v_s, zhat_e, z_s = engine.predict_v_and_x1(
+            engine.student, img_s, t_exit, pref, engine.gen_grid_hw_stu, requires_grad_path=False
         )
         img_s_list.append(img_s)
         zhat_list.append(zhat_e)
 
-        if e_idx + 1 < E:
+        if turn_idx + 1 < n_turns:
             z_nxt = z_s + (t_after - t_exit) * v_s
-            img_next = eng.student.unpatchify(z_nxt, eng.full_patch, eng.res, eng.res)
-            for k in range(exit_step + 1, eng.num_steps):
-                t_cur = float(eng.timesteps[k].item())
-                t_nxt = float(eng.timesteps[k + 1].item())
-                v, _, z = eng.predict_v_and_x1(
-                    eng.student, img_next, t_cur, pref, eng.gen_grid_hw_stu, requires_grad_path=False
+            img_next = engine.student.unpatchify(z_nxt, engine.full_patch, engine.res, engine.res)
+            for k in range(exit_step + 1, engine.num_steps):
+                t_cur = float(engine.timesteps[k].item())
+                t_nxt = float(engine.timesteps[k + 1].item())
+                v, _, z = engine.predict_v_and_x1(
+                    engine.student, img_next, t_cur, pref, engine.gen_grid_hw_stu, requires_grad_path=False
                 )
                 z_nxt = z + (t_nxt - t_cur) * v
-                img_next = eng.student.unpatchify(z_nxt, eng.full_patch, eng.res, eng.res)
-            # Exact 8-bit uint8 RGB pixel round trip (native deployment transition for VAE-free SenseNova)
+                img_next = engine.student.unpatchify(z_nxt, engine.full_patch, engine.res, engine.res)
             cur_pil = tensor_to_pil(img_next)
 
-        # Clear preallocated flash buffer so autograd uses safe out-of-place torch.cat during backward!
+        # Clear preallocated flash buffer so autograd uses safe out-of-place torch.cat during backward
         clear_flash_kv_cache(pref.pkv)
         prefixes.append(pref if keep_prefixes else None)
 
@@ -422,7 +407,7 @@ def collect_student_rollout(
 
 
 def run_aux_step(
-    eng: SenseNovaForceEditEngine,
+    engine: SenseNovaForceEditEngine,
     opt_aux: torch.optim.Optimizer,
     chain: Dict[str, Any],
     pil0: Image.Image,
@@ -430,45 +415,45 @@ def run_aux_step(
     rng: random.Random,
 ) -> Dict[str, float]:
     turns = chain["turns"]
-    E = len(turns)
-    exit_step = sample_exit_step(eng.num_steps, weighted=True, rng=rng)
+    n_turns = len(turns)
+    exit_step = sample_exit_step(engine.num_steps, weighted=True, rng=rng)
 
-    _, zhat_list, _, _ = collect_student_rollout(eng, chain, pil0, exit_step, keep_prefixes=False)
+    _, zhat_list, _, _ = collect_student_rollout(engine, chain, pil0, exit_step, keep_prefixes=False)
 
-    set_lora_enabled(eng.teacher, True)
-    eng.teacher.language_model.model.train()
+    set_lora_enabled(engine.teacher, True)
+    engine.teacher.language_model.model.train()
     opt_aux.zero_grad(set_to_none=True)
 
     losses: List[float] = []
-    for e_idx in range(E):
-        pref_h = eng.build_prefix_cache(
-            eng.teacher, pil0, turns[e_idx]["compound"], is_img_uncond=False, device=eng.tea_dev
+    for turn_idx in range(n_turns):
+        pref_h = engine.build_prefix_cache(
+            engine.teacher, pil0, turns[turn_idx]["compound"], is_img_uncond=False, device=engine.tea_dev
         )
-        zhat_tea = zhat_list[e_idx].to(eng.tea_dev).float()
-        xhat_img = eng.teacher.unpatchify(zhat_tea, eng.full_patch, eng.res, eng.res).clamp(-1.5, 1.5)
-        z_target_clean = eng.teacher.patchify(xhat_img, eng.full_patch)
+        zhat_tea = zhat_list[turn_idx].to(engine.tea_dev).float()
+        xhat_img = engine.teacher.unpatchify(zhat_tea, engine.full_patch, engine.res, engine.res).clamp(-1.5, 1.5)
+        z_target_clean = engine.teacher.patchify(xhat_img, engine.full_patch)
 
         tau = rng.uniform(0.10, 0.85)
-        eps_img = torch.randn_like(xhat_img) * eng.noise_scale
+        eps_img = torch.randn_like(xhat_img) * engine.noise_scale
         x_tau_img = tau * xhat_img + (1.0 - tau) * eps_img
 
-        with torch.cuda.device(eng.tea_dev):
-            _, x1_aux, _ = eng.predict_v_and_x1(
-                eng.teacher, x_tau_img, tau, pref_h, eng.gen_grid_hw_tea, requires_grad_path=True
+        with torch.cuda.device(engine.tea_dev):
+            _, x1_aux, _ = engine.predict_v_and_x1(
+                engine.teacher, x_tau_img, tau, pref_h, engine.gen_grid_hw_tea, requires_grad_path=True
             )
             loss = F.mse_loss(x1_aux, z_target_clean, reduction="mean")
-            (loss / E).backward()
+            (loss / n_turns).backward()
         losses.append(float(loss.item()))
         del pref_h
 
-    gn = float(torch.nn.utils.clip_grad_norm_(eng.aux_params, grad_clip).item())
+    grad_norm = float(torch.nn.utils.clip_grad_norm_(engine.aux_params, grad_clip).item())
     opt_aux.step()
     opt_aux.zero_grad(set_to_none=True)
-    return {"aux_loss": float(np.mean(losses)), "aux_gn": gn}
+    return {"aux_loss": float(np.mean(losses)), "aux_gn": grad_norm}
 
 
 def run_student_step(
-    eng: SenseNovaForceEditEngine,
+    engine: SenseNovaForceEditEngine,
     opt_stu: torch.optim.Optimizer,
     chain: Dict[str, Any],
     pil0: Image.Image,
@@ -478,55 +463,53 @@ def run_student_step(
     rng: random.Random,
 ) -> Dict[str, float]:
     turns = chain["turns"]
-    E = len(turns)
-    exit_step = sample_exit_step(eng.num_steps, weighted=True, rng=rng)
+    n_turns = len(turns)
+    exit_step = sample_exit_step(engine.num_steps, weighted=True, rng=rng)
 
     img_s_list, zhat_det_list, stu_prefixes, t_exit = collect_student_rollout(
-        eng, chain, pil0, exit_step, keep_prefixes=True
+        engine, chain, pil0, exit_step, keep_prefixes=True
     )
 
-    # 1) Precompute Adaptive-Otsu RGB-Debiased Teacher CFG + Aux DMD targets on cuda:1 under no_grad
-    x0_tea = pil_to_m11(pil0, eng.res, eng.tea_dev)
-    z0_tea = eng.teacher.patchify(x0_tea, eng.full_patch).float()
-    pref_img_unc = eng.build_prefix_cache(eng.teacher, pil0, "", is_img_uncond=True, device=eng.tea_dev)
+    # 1) Precompute adaptive-Otsu RGB-debiased teacher CFG + aux DMD targets on teacher device
+    x0_tea = pil_to_m11(pil0, engine.res, engine.tea_dev)
+    z0_tea = engine.teacher.patchify(x0_tea, engine.full_patch).float()
+    pref_img_unc = engine.build_prefix_cache(engine.teacher, pil0, "", is_img_uncond=True, device=engine.tea_dev)
 
     target_dmds_stu: List[torch.Tensor] = []
     dmd_norms: List[float] = []
     bias_norms: List[float] = []
 
     with torch.no_grad():
-        eng.teacher.eval()
-        for e_idx in range(E):
-            pref_h = eng.build_prefix_cache(
-                eng.teacher, pil0, turns[e_idx]["compound"], is_img_uncond=False, device=eng.tea_dev
+        engine.teacher.eval()
+        for turn_idx in range(n_turns):
+            pref_h = engine.build_prefix_cache(
+                engine.teacher, pil0, turns[turn_idx]["compound"], is_img_uncond=False, device=engine.tea_dev
             )
-            zhat_det = zhat_det_list[e_idx].to(eng.tea_dev).float()
-            xhat_img = eng.teacher.unpatchify(zhat_det, eng.full_patch, eng.res, eng.res).clamp(-1.5, 1.5)
+            zhat_det = zhat_det_list[turn_idx].to(engine.tea_dev).float()
+            xhat_img = engine.teacher.unpatchify(zhat_det, engine.full_patch, engine.res, engine.res).clamp(-1.5, 1.5)
 
             tau = rng.uniform(0.10, 0.85)
-            eps_img = torch.randn_like(xhat_img) * eng.noise_scale
+            eps_img = torch.randn_like(xhat_img) * engine.noise_scale
             x_tau_img = tau * xhat_img + (1.0 - tau) * eps_img
-            z_tau = eng.teacher.patchify(x_tau_img, eng.full_patch).float()
-            denom_t = max(1.0 - tau, eng.t_eps)
+            z_tau = engine.teacher.patchify(x_tau_img, engine.full_patch).float()
+            denom_t = max(1.0 - tau, engine.t_eps)
 
-            # Frozen Base Teacher (exact official SenseNova-U1.5 editing CFG: cfg_scale=4.0, img_cfg=1.0)
-            set_lora_enabled(eng.teacher, False)
-            v_cond, _, _ = eng.predict_v_and_x1(
-                eng.teacher, x_tau_img, tau, pref_h, eng.gen_grid_hw_tea, requires_grad_path=False
+            set_lora_enabled(engine.teacher, False)
+            v_cond, _, _ = engine.predict_v_and_x1(
+                engine.teacher, x_tau_img, tau, pref_h, engine.gen_grid_hw_tea, requires_grad_path=False
             )
             if cfg_scale > 1.0:
-                v_img_cond, _, _ = eng.predict_v_and_x1(
-                    eng.teacher, x_tau_img, tau, pref_img_unc, eng.gen_grid_hw_tea, requires_grad_path=False
+                v_img_cond, _, _ = engine.predict_v_and_x1(
+                    engine.teacher, x_tau_img, tau, pref_img_unc, engine.gen_grid_hw_tea, requires_grad_path=False
                 )
                 v_teacher = v_img_cond + cfg_scale * (v_cond - v_img_cond)
             else:
                 v_teacher = v_cond
             x1_teacher = (z_tau + denom_t * v_teacher).clamp(-1.5, 1.5)
 
-            # Aux Critic (origin-conditioned, unguided)
-            set_lora_enabled(eng.teacher, True)
-            _, x1_aux, _ = eng.predict_v_and_x1(
-                eng.teacher, x_tau_img, tau, pref_h, eng.gen_grid_hw_tea, requires_grad_path=False
+            set_lora_enabled(engine.teacher, True)
+            _, x1_aux, _ = engine.predict_v_and_x1(
+                engine.teacher, x_tau_img, tau, pref_h, engine.gen_grid_hw_tea, requires_grad_path=False
             )
             x1_aux = x1_aux.clamp(-1.5, 1.5)
 
@@ -535,64 +518,64 @@ def run_student_step(
             )
             bias_norms.append(float(mu_rgb.abs().mean().item()))
             target_dmd, g_abs = compute_dmd_target(zhat_det, x1_teacher, x1_aux)
-            target_dmds_stu.append(target_dmd.to(eng.stu_dev))
+            target_dmds_stu.append(target_dmd.to(engine.stu_dev))
             dmd_norms.append(g_abs)
             del pref_h
 
     del pref_img_unc
 
-    # 2) Differentiable Student exit-step backward over turns on cuda:0
-    eng.student.language_model.model.train()
+    # 2) Differentiable student exit-step backward over turns
+    engine.student.language_model.model.train()
     opt_stu.zero_grad(set_to_none=True)
 
-    for e_idx in range(E):
-        pref_c = stu_prefixes[e_idx]
+    for turn_idx in range(n_turns):
+        pref_c = stu_prefixes[turn_idx]
         assert pref_c is not None
-        _, zhat_e, _ = eng.predict_v_and_x1(
-            eng.student, img_s_list[e_idx], t_exit, pref_c, eng.gen_grid_hw_stu, requires_grad_path=True
+        _, zhat_e, _ = engine.predict_v_and_x1(
+            engine.student, img_s_list[turn_idx], t_exit, pref_c, engine.gen_grid_hw_stu, requires_grad_path=True
         )
-        loss_dmd = 0.5 * F.mse_loss(zhat_e, target_dmds_stu[e_idx], reduction="mean")
-        (loss_dmd / E).backward()
-        stu_prefixes[e_idx] = None
+        loss_dmd = 0.5 * F.mse_loss(zhat_e, target_dmds_stu[turn_idx], reduction="mean")
+        (loss_dmd / n_turns).backward()
+        stu_prefixes[turn_idx] = None
 
-    # 3) All-8-Step Pixel-Space Identity Preservation Anchor (I_0 + keep prompt -> exact I_0)
+    # 3) All-8-step pixel-space identity preservation anchor
     id_val = 0.0
     if id_weight > 0.0:
-        x0_stu = pil_to_m11(pil0, eng.res, eng.stu_dev)
-        z0_stu = eng.student.patchify(x0_stu, eng.full_patch).float()
-        pref_keep = eng.build_prefix_cache(
-            eng.student, pil0, rng.choice(KEEP_PROMPTS), is_img_uncond=False, device=eng.stu_dev
+        x0_stu = pil_to_m11(pil0, engine.res, engine.stu_dev)
+        z0_stu = engine.student.patchify(x0_stu, engine.full_patch).float()
+        pref_keep = engine.build_prefix_cache(
+            engine.student, pil0, rng.choice(KEEP_PROMPTS), is_img_uncond=False, device=engine.stu_dev
         )
-        img_id = eng.noise_scale * torch.randn((1, 3, eng.res, eng.res), device=eng.stu_dev, dtype=torch.float32)
+        img_id = engine.noise_scale * torch.randn((1, 3, engine.res, engine.res), device=engine.stu_dev, dtype=torch.float32)
         step_weights = (
             [0.05, 0.05, 0.08, 0.10, 0.12, 0.15, 0.20, 0.25]
-            if eng.num_steps == 8
-            else [1.0 / eng.num_steps] * eng.num_steps
+            if engine.num_steps == 8
+            else [1.0 / engine.num_steps] * engine.num_steps
         )
         id_losses: List[float] = []
-        for k in range(eng.num_steps):
-            t_cur = float(eng.timesteps[k].item())
-            t_nxt = float(eng.timesteps[k + 1].item())
-            v_id, zhat_id, z_id = eng.predict_v_and_x1(
-                eng.student, img_id.detach(), t_cur, pref_keep, eng.gen_grid_hw_stu, requires_grad_path=True
+        for k in range(engine.num_steps):
+            t_cur = float(engine.timesteps[k].item())
+            t_nxt = float(engine.timesteps[k + 1].item())
+            v_id, zhat_id, z_id = engine.predict_v_and_x1(
+                engine.student, img_id.detach(), t_cur, pref_keep, engine.gen_grid_hw_stu, requires_grad_path=True
             )
             loss_k = F.mse_loss(zhat_id, z0_stu, reduction="mean")
             (id_weight * step_weights[k] * loss_k).backward()
             id_losses.append(float(loss_k.item()))
             with torch.no_grad():
                 z_nxt = z_id.detach() + (t_nxt - t_cur) * v_id.detach()
-                img_id = eng.student.unpatchify(z_nxt, eng.full_patch, eng.res, eng.res)
+                img_id = engine.student.unpatchify(z_nxt, engine.full_patch, engine.res, engine.res)
         id_val = float(np.mean(id_losses))
         del pref_keep
 
-    gn = float(torch.nn.utils.clip_grad_norm_(eng.stu_params, grad_clip).item())
+    grad_norm = float(torch.nn.utils.clip_grad_norm_(engine.stu_params, grad_clip).item())
     opt_stu.step()
     opt_stu.zero_grad(set_to_none=True)
     return {
         "dmd_g_abs": float(np.mean(dmd_norms)),
         "rgb_bias_abs": float(np.mean(bias_norms)),
         "id_loss": id_val,
-        "stu_gn": gn,
+        "stu_gn": grad_norm,
         "exit_step": float(exit_step),
     }
 
@@ -632,7 +615,7 @@ def main() -> None:
         flush=True,
     )
 
-    eng = SenseNovaForceEditEngine(
+    engine = SenseNovaForceEditEngine(
         student_device=args.student_device,
         teacher_device=args.teacher_device,
         lora_rank=args.lora_rank,
@@ -641,8 +624,8 @@ def main() -> None:
         timestep_shift=args.timestep_shift,
         grad_ckpt=args.grad_ckpt,
     )
-    opt_stu = torch.optim.AdamW(eng.stu_params, lr=args.student_lr, betas=(0.0, 0.999), weight_decay=args.weight_decay)
-    opt_aux = torch.optim.AdamW(eng.aux_params, lr=args.aux_lr, betas=(0.0, 0.999), weight_decay=args.weight_decay)
+    opt_stu = torch.optim.AdamW(engine.stu_params, lr=args.student_lr, betas=(0.0, 0.999), weight_decay=args.weight_decay)
+    opt_aux = torch.optim.AdamW(engine.aux_params, lr=args.aux_lr, betas=(0.0, 0.999), weight_decay=args.weight_decay)
 
     src_cache: Dict[str, Image.Image] = {}
 
@@ -665,7 +648,7 @@ def main() -> None:
             ch_s = rng.choice(chains)
             rec.update(
                 run_student_step(
-                    eng, opt_stu, ch_s, get_source(ch_s),
+                    engine, opt_stu, ch_s, get_source(ch_s),
                     cfg_scale=args.cfg_scale,
                     id_weight=args.identity_weight,
                     grad_clip=args.grad_clip,
@@ -676,10 +659,10 @@ def main() -> None:
             rec["student_update"] = student_updates
 
         ch_a = rng.choice(chains)
-        rec.update(run_aux_step(eng, opt_aux, ch_a, get_source(ch_a), grad_clip=args.grad_clip, rng=rng))
+        rec.update(run_aux_step(engine, opt_aux, ch_a, get_source(ch_a), grad_clip=args.grad_clip, rng=rng))
         rec["iter_sec"] = round(time.time() - t_it, 2)
-        rec["vram_stu_gb"] = round(torch.cuda.max_memory_allocated(eng.stu_dev) / 1e9, 2)
-        rec["vram_tea_gb"] = round(torch.cuda.max_memory_allocated(eng.tea_dev) / 1e9, 2)
+        rec["vram_stu_gb"] = round(torch.cuda.max_memory_allocated(engine.stu_dev) / 1e9, 2)
+        rec["vram_tea_gb"] = round(torch.cuda.max_memory_allocated(engine.tea_dev) / 1e9, 2)
         append_jsonl(log_path, rec)
 
         if do_stu or it <= 5 or it % 10 == 0 or it == args.total_iters:
@@ -691,9 +674,9 @@ def main() -> None:
             print(f"[iter {it:03d}/{args.total_iters}] aux={rec['aux_loss']:.4f}{stu_str} | {rec['iter_sec']:.1f}s/it", flush=True)
 
         if do_stu and (student_updates % args.save_every_student == 0):
-            print(f"  -> Saved checkpoint: {eng.save_student_lora(out_dir, f'student_step{student_updates:03d}')}", flush=True)
+            print(f"  -> Saved checkpoint: {engine.save_student_lora(out_dir, f'student_step{student_updates:03d}')}", flush=True)
 
-    final_p = eng.save_student_lora(out_dir, "final")
+    final_p = engine.save_student_lora(out_dir, "final")
     print(f"\nTraining complete: {student_updates} student updates in {(time.time() - t_start) / 60:.1f}m -> {final_p}", flush=True)
 
 

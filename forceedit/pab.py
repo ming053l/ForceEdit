@@ -1,24 +1,17 @@
 """Progressive Anchor Blending (PAB): zero-extra-token progressive anchoring.
 
-Maintains a progressive anchor initialized to clean `z_0`:
+Maintains a single progressive anchor initialized to the clean origin `z_0`:
   1. Pre-denoiser conditioning blend (zero extra tokens):
          z_cond^(e) = (1 - lambda_anchor) * z_{e-1} + lambda_anchor * z_anchor^(e-1)
   2. Local anchor update after turn e (unless the global-edit reset gate fires):
          z_anchor^(e) = (1 - alpha_e) * z_anchor^(e-1) + alpha_e * z_e
   3. Global-edit reset gate:
          if area(DeltaE > 12.0) > 0.55 or median_shift > 14.0:  z_anchor^(e) <- z_e
-
-Operator-level optimizations (architecture-agnostic):
-  - Single-pass Lab evaluation with cross-turn `prev_lab` caching (4x -> 1x conversions/turn).
-  - O(H*W) vectorized connected-component LUT filtering (replaces O(K*H*W) per-label scan).
-  - Pure-PyTorch tensor Lab & latent edit-mask paths (zero OpenCV / CPU-GPU bounce).
-  - Bit-exact GPU 8-connected `min_tokens=2` filter via 3x3 neighborhood count + separable filters.
-  - Branchless `torch.lerp` anchor updates and optional continuous sigmoid confidence masks.
 """
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -30,7 +23,7 @@ from .config import PABConfig
 from .image_ops import pil_to_rgb_u8, rgb_tensor_to_lab, rgb_to_lab
 
 # Cached tiny static kernels keyed by (device, key) to avoid per-turn allocations.
-_KERNEL_CACHE: Dict[Tuple[torch.device, str], torch.Tensor] = {}
+_KERNEL_CACHE: Dict[Tuple[torch.device, str], Any] = {}
 
 
 def _get_static_kernels(device: torch.device) -> Dict[str, torch.Tensor]:
@@ -41,17 +34,16 @@ def _get_static_kernels(device: torch.device) -> Dict[str, torch.Tensor]:
         g07 = g07 / g07.sum()
         # 1D binomial kernel matching cv2.GaussianBlur(..., (3, 3), 0)
         g00 = torch.tensor([0.25, 0.50, 0.25], device=device, dtype=torch.float32)
-        # Sobel x kernel
         sobel_x = torch.tensor(
             [[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]], device=device, dtype=torch.float32
         ) / 8.0
-        # 8-neighbor box (for bit-exact min_tokens=2 connected-component filtering)
+        # 8-neighbor box for exact min_tokens=2 connected-component pruning
         ones_3x3 = torch.ones((1, 1, 3, 3), device=device, dtype=torch.float32)
         # 4-neighbor cross matching cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
         cross_3x3 = torch.tensor(
             [[[[0.0, 1.0, 0.0], [1.0, 1.0, 1.0], [0.0, 1.0, 0.0]]]], device=device, dtype=torch.float32
         )
-        _KERNEL_CACHE[key] = {  # type: ignore[assignment]
+        _KERNEL_CACHE[key] = {
             "g07_h": g07.view(1, 1, 1, 3),
             "g07_v": g07.view(1, 1, 3, 1),
             "g00_h": g00.view(1, 1, 1, 3),
@@ -60,7 +52,7 @@ def _get_static_kernels(device: torch.device) -> Dict[str, torch.Tensor]:
             "ones_3x3": ones_3x3,
             "cross_3x3": cross_3x3,
         }
-    return _KERNEL_CACHE[key]  # type: ignore[return-value]
+    return _KERNEL_CACHE[key]
 
 
 def _gaussian_1d_kernel(ksize: int, sigma: float, device: torch.device) -> Tuple[torch.Tensor, torch.Tensor]:
@@ -72,8 +64,8 @@ def _gaussian_1d_kernel(ksize: int, sigma: float, device: torch.device) -> Tuple
         xs = torch.arange(-half, half + 1, device=device, dtype=torch.float32)
         w = torch.exp(-0.5 * (xs / sig).pow(2))
         w = w / w.sum()
-        _KERNEL_CACHE[ckey] = (w.view(1, 1, 1, k), w.view(1, 1, k, 1))  # type: ignore[assignment]
-    return _KERNEL_CACHE[ckey]  # type: ignore[return-value]
+        _KERNEL_CACHE[ckey] = (w.view(1, 1, 1, k), w.view(1, 1, k, 1))
+    return _KERNEL_CACHE[ckey]
 
 
 def _separable_blur_2d(x: torch.Tensor, k_h: torch.Tensor, k_v: torch.Tensor) -> torch.Tensor:
@@ -484,7 +476,7 @@ def update_dual_encoder_anchors(
     return new_rgb, new_lat, False
 
 
-class ProgressiveAnchorCanvas:
+class ProgressiveAnchor:
     """Stateful progressive PAB anchor manager for packed-token rectified-flow editors."""
 
     def __init__(
@@ -504,36 +496,43 @@ class ProgressiveAnchorCanvas:
         self.h_lat = int(h_lat)
         self.w_lat = int(w_lat)
         self.reset_turns: List[int] = []
-        # Cross-turn CIE Lab caches to cut Lab conversions from 4x/turn to 1x/turn
         self._prev_lab_np: Optional[np.ndarray] = None
         self._prev_pil_id: Optional[int] = None
         self._prev_lab_tensor: Optional[torch.Tensor] = (
             rgb_tensor_to_lab(init_tensor, value_range="-1_1") if init_tensor is not None else None
         )
-        # Per-token anchor confidence in [0, 1] for spatially-varying adaptive_lambda blending
+        # Per-token anchor confidence in [0, 1] for spatially varying adaptive_lambda blending
         self.token_confidence: torch.Tensor = torch.ones(
             (1, self.h_lat * self.w_lat, 1), device=z0_packed.device, dtype=torch.float32
         )
 
     def _update_confidence(self, alpha_lat: torch.Tensor, is_reset: bool) -> None:
-        """Update per-token age/confidence field after each turn (<0.01 ms)."""
+        """Update per-token confidence after each turn."""
         if not self.cfg.adaptive_lambda:
             return
         if is_reset:
             self.token_confidence.fill_(1.0)
             return
-        c = self.token_confidence.to(device=alpha_lat.device)
+        conf = self.token_confidence.to(device=alpha_lat.device)
         # Untouched tokens relax toward 1.0 (lambda_max); freshly edited tokens drop toward 0.0 (lambda_min)
-        recovered = c + self.cfg.age_decay * (1.0 - c)
+        recovered = conf + self.cfg.age_decay * (1.0 - conf)
         self.token_confidence = ((1.0 - alpha_lat.clamp(0.0, 1.0)) * recovered).clamp(0.0, 1.0)
 
+    def _apply_commit(self, turn_num: int, z_cur: torch.Tensor, alpha_lat: torch.Tensor, is_reset: bool) -> bool:
+        """Apply fused anchor update, confidence tracking, and reset logging."""
+        self.z_anchor = torch.lerp(self.z_anchor.float(), z_cur.float(), alpha_lat).to(z_cur.dtype)
+        self._update_confidence(alpha_lat, is_reset)
+        if is_reset:
+            self.reset_turns.append(turn_num)
+        return is_reset
+
     def blend_conditioning(self, z_prev: torch.Tensor, turn_idx: int) -> torch.Tensor:
-        """Blend previous output and living anchor before denoising (zero extra tokens)."""
+        """Blend previous output and progressive anchor before denoising (zero extra tokens)."""
         if turn_idx == 0 or (not self.cfg.adaptive_lambda and self.cfg.lambda_anchor <= 0.0):
             return z_prev
         if self.cfg.adaptive_lambda:
-            c = self.token_confidence.to(device=z_prev.device, dtype=torch.float32)
-            lam = self.cfg.lambda_min + (self.cfg.lambda_max - self.cfg.lambda_min) * c
+            conf = self.token_confidence.to(device=z_prev.device, dtype=torch.float32)
+            lam = self.cfg.lambda_min + (self.cfg.lambda_max - self.cfg.lambda_min) * conf
             return torch.lerp(z_prev.float(), self.z_anchor.float(), lam).to(z_prev.dtype)
         return torch.lerp(z_prev.float(), self.z_anchor.float(), self.cfg.lambda_anchor).to(z_prev.dtype)
 
@@ -561,15 +560,8 @@ class ProgressiveAnchorCanvas:
                 soft_mask=self.cfg.soft_mask,
                 soft_temp=self.cfg.soft_temp,
             )
-            # Branchless fused anchor update (when reset_t is True, alpha_lat is all 1s -> exact reset)
-            self.z_anchor = torch.lerp(self.z_anchor.float(), z_cur.float(), alpha_lat).to(z_cur.dtype)
-            is_reset = bool(reset_t.item())
-            self._update_confidence(alpha_lat, is_reset)
-            if is_reset:
-                self.reset_turns.append(turn_num)
-            return is_reset
+            return self._apply_commit(turn_num, z_cur, alpha_lat, bool(reset_t.item()))
 
-        # Fast pure-tensor Lab path when cur_tensor (on GPU/CPU) + cached prev_lab_tensor are available
         if cur_tensor is not None and self._prev_lab_tensor is not None and external_edit_mask is None:
             cur_lab_t = rgb_tensor_to_lab(cur_tensor, value_range="-1_1")
             alpha_lat, reset_t = compute_lab_pab_tensor(
@@ -588,17 +580,11 @@ class ProgressiveAnchorCanvas:
                 soft_temp=self.cfg.soft_temp,
             )
             self._prev_lab_tensor = cur_lab_t
-            self.z_anchor = torch.lerp(self.z_anchor.float(), z_cur.float(), alpha_lat).to(z_cur.dtype)
-            is_reset = bool(reset_t.item())
-            self._update_confidence(alpha_lat, is_reset)
-            if is_reset:
-                self.reset_turns.append(turn_num)
-            return is_reset
+            return self._apply_commit(turn_num, z_cur, alpha_lat, bool(reset_t.item()))
 
         if prev_pil is None or cur_pil is None:
             raise ValueError("`prev_pil` and `cur_pil` (or `cur_tensor`) are required when detector='lab'.")
 
-        # Single-pass cached Lab evaluation on CPU (4x -> 1x conversions per turn)
         if self._prev_lab_np is not None and self._prev_pil_id == id(prev_pil):
             prev_lab = self._prev_lab_np
         else:
@@ -615,10 +601,8 @@ class ProgressiveAnchorCanvas:
             med_de_thresh=self.cfg.global_med_de_thresh,
         )
         if reset:
-            self.z_anchor = z_cur.clone()
-            self._update_confidence(torch.ones_like(self.token_confidence), True)
-            self.reset_turns.append(turn_num)
-            return True
+            ones = torch.ones((1, self.h_lat * self.w_lat, 1), device=z_cur.device, dtype=torch.float32)
+            return self._apply_commit(turn_num, z_cur, ones, is_reset=True)
 
         _, _, turn_lat_2d = _lab_diff_to_mask_np(
             diff_lab,
@@ -649,6 +633,4 @@ class ProgressiveAnchorCanvas:
             ).view(1, self.h_lat * self.w_lat, 1).to(z_cur.device, dtype=torch.float32)
             alpha_lat = torch.maximum(alpha_lat, ext_lat)
 
-        self.z_anchor = torch.lerp(self.z_anchor.float(), z_cur.float(), alpha_lat).to(z_cur.dtype)
-        self._update_confidence(alpha_lat, False)
-        return False
+        return self._apply_commit(turn_num, z_cur, alpha_lat, is_reset=False)
