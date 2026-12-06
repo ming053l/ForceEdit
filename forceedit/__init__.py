@@ -1,4 +1,4 @@
-"""ForceEdit: Decoupling Bias and State for Stable Multi-Turn Image Editing."""
+"""ForceEdit: Scaling Multi-Turn Image Editing to 1,000 Turns by Decoupling Bias and State."""
 from __future__ import annotations
 
 from .config import DSFConfig, PABConfig

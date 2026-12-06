@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" width="88" alt="ForceEdit logo"></p>
 <h1 align="center">ForceEdit</h1>
-<p align="center"><b>Decoupling Bias and State for Stable Multi-Turn Image Editing</b></p>
+<p align="center"><b>Scaling Multi-Turn Image Editing to 1,000 Turns by Decoupling Bias and State</b></p>
 <p align="center">
   <a href="https://ming053l.github.io/">Chia-Ming Lee</a><sup>1,2</sup> &nbsp;
   <a href="https://mingching.github.io/">Ming-Ching Chang</a><sup>1</sup> &nbsp;
@@ -237,7 +237,7 @@ If you find ForceEdit useful in your research, code, or applications, please cit
 
 ```bibtex
 @misc{lee2026forceedit,
-  title   = {ForceEdit: Decoupling Bias and State for Stable Multi-Turn Image Editing},
+  title   = {ForceEdit: Scaling Multi-Turn Image Editing to 1,000 Turns by Decoupling Bias and State},
   author  = {Lee, Chia-Ming and Chang, Ming-Ching and Li, Xin and Liu, Yu-Lun and Hsu, Chih-Chung},
   year    = {2026},
   url     = {https://github.com/ming053l/ForceEdit}

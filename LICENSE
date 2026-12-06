@@ -74,5 +74,5 @@
    derivative works, please cite our paper:
 
    Chia-Ming Lee, Ming-Ching Chang, Xin Li, Yu-Lun Liu, and Chih-Chung Hsu,
-   "ForceEdit: Decoupling Bias and State for Stable Multi-Turn Image Editing," 2026.
+   "ForceEdit: Scaling Multi-Turn Image Editing to 1,000 Turns by Decoupling Bias and State," 2026.
    https://github.com/ming053l/ForceEdit
