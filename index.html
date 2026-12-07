@@ -211,19 +211,27 @@ table#lbTable{width:100%;border-collapse:collapse;font-size:13px;font-variant-nu
 #lbTable th.sortable:hover{background:color-mix(in srgb,var(--accent) 68%,#000);text-decoration:underline}
 #lbTable th.sort-active{background:color-mix(in srgb,var(--accent) 55%,#000)!important;box-shadow:inset 0 -2.5px 0 #ffd24d}
 #lbTable th .sarr{margin-left:3px;font-size:10px;opacity:.75}
-#lbTable tbody td{padding:8px 8px;border:1px solid var(--line);text-align:center;white-space:nowrap}
-#lbTable tbody tr:nth-child(even){background:color-mix(in srgb,var(--surface-2) 52%,transparent)}
+#lbTable tbody td{padding:7px 7px;border:1px solid var(--line);text-align:center;white-space:nowrap}
+#lbTable tbody tr.bb-start td{border-top:2px solid color-mix(in srgb,var(--accent) 45%,var(--line))}
 #lbTable tbody tr:hover{background:color-mix(in srgb,var(--accent-soft) 55%,transparent)}
-#lbTable tbody tr.row-fe{background:color-mix(in srgb,var(--accent-soft) 45%,transparent)}
-#lbTable tbody tr.row-fe:hover{background:color-mix(in srgb,var(--accent-soft) 78%,transparent)}
-#lbTable tbody td.sort-col{background:color-mix(in srgb,var(--accent-soft) 80%,transparent);font-weight:600}
+#lbTable tbody tr.row-fe{background:color-mix(in srgb,var(--accent-soft) 48%,transparent)}
+#lbTable tbody tr.row-fe:hover{background:color-mix(in srgb,var(--accent-soft) 80%,transparent)}
+#lbTable tbody td.col-model{background:var(--surface)!important;vertical-align:middle}
+#lbTable tbody td.sort-col{background:color-mix(in srgb,var(--accent-soft) 68%,transparent);font-weight:600}
 #lbTable tbody td.lb-best{color:#c6011f;font-weight:750}
 :root[data-theme=dark] #lbTable tbody td.lb-best{color:#ff847c}
-#lbTable td.col-rank{font-weight:700;font-size:13.5px;min-width:38px}
-#lbTable td.col-model{text-align:left;white-space:normal;min-width:175px}
-#lbTable td.col-model a{font-weight:650;color:var(--ink);text-decoration:none}
-#lbTable td.col-model a:hover{color:var(--accent-ink);text-decoration:underline}
-.m-sub{display:block;font-size:11px;color:var(--muted);margin-top:1px}
+#lbTable td.col-model{text-align:left;white-space:normal;min-width:195px;padding:9px 10px}
+#lbTable td.col-model a.bb-title{font-weight:700;font-size:13.5px;color:var(--ink);text-decoration:none}
+#lbTable td.col-model a.bb-title:hover{color:var(--accent-ink);text-decoration:underline}
+.fam-pill{display:inline-block;margin-top:4px;padding:1.5px 7px;border-radius:999px;font-size:10.5px;font-weight:650;letter-spacing:.01em}
+.fam-pill.latent{background:color-mix(in srgb,#2563eb 14%,transparent);color:#1d4ed8}
+.fam-pill.dual{background:color-mix(in srgb,#d97706 15%,transparent);color:#b45309}
+.fam-pill.vaefree{background:color-mix(in srgb,#7c3aed 14%,transparent);color:#6d28d9}
+:root[data-theme=dark] .fam-pill.latent{color:#93c5fd}
+:root[data-theme=dark] .fam-pill.dual{color:#fcd34d}
+:root[data-theme=dark] .fam-pill.vaefree{color:#c4b5fd}
+.m-sub{display:block;font-size:11px;color:var(--muted);margin-top:2px;line-height:1.35}
+.bb-acts{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .m-tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:650;line-height:1.4}
 .m-tag.fe{background:var(--accent);color:#fff}
 .m-tag.pab{background:var(--accent-soft);color:var(--accent-ink)}
@@ -548,56 +556,52 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 <section class="alt" id="leaderboard">
 <div class="wrap">
   <div class="head">
-    <p class="eyebrow">05 <b>/</b> Multi-Backbone Leaderboard</p>
-    <h2>Interactive <em>ForceEdit Leaderboard</em></h2>
-    <p>Sortable zero-shot results across community editors and ICML core backbones (512×512, pixel round-trip, shared seeds). Click any metric header to re-rank; inspect 4-row ablations (<code>Vanilla</code> / <code>DSF only</code> / <code>PAB only</code> / <code>ForceEdit</code>), efficiency, and 200-turn stress tests.</p>
+    <p class="eyebrow">05 <b>/</b> Cross-Architecture Universality</p>
+    <h2>Architecture-Agnostic <em>Model Zoo Benchmark</em></h2>
+    <p>Side-by-side 4-way ablations (<code>Vanilla</code> / <code>DSF only</code> / <code>PAB only</code> / <code>ForceEdit</code>) across <b>11 open-weight image editors</b> spanning Latent MMDiTs, Dual-Encoder DiTs, and VAE-Free Unified MoTs (512×512, pixel round-trip, shared seeds, exclusive-GPU latency). Methods are grouped per backbone to demonstrate plug-and-play consistency independent of backbone architecture.</p>
   </div>
 
   <div class="card">
     <div class="lb-controls">
-      <div class="seg" role="group" aria-label="Filter by method mode">
-        <button type="button" data-lb-mode="forceedit" aria-pressed="true">ForceEdit Ranking</button>
-        <button type="button" data-lb-mode="all" aria-pressed="false">All 4-Way Rows</button>
-        <button type="button" data-lb-mode="van_fe" aria-pressed="false">Vanilla vs. ForceEdit</button>
-        <button type="button" data-lb-mode="dsf" aria-pressed="false">DSF only</button>
-        <button type="button" data-lb-mode="pab" aria-pressed="false">PAB only</button>
-        <button type="button" data-lb-mode="vanilla" aria-pressed="false">Vanilla</button>
+      <div class="seg" role="group" aria-label="Comparison view">
+        <button type="button" data-lb-view="all4" aria-pressed="true">4-Way Side-by-Side (All Methods)</button>
+        <button type="button" data-lb-view="van_fe" aria-pressed="false">Vanilla vs. ForceEdit</button>
       </div>
-      <div class="seg" role="group" aria-label="Filter by track">
-        <button type="button" data-lb-track="all" aria-pressed="true">All Backbones</button>
-        <button type="button" data-lb-track="community" aria-pressed="false">200-Turn Zoo</button>
-        <button type="button" data-lb-track="paper" aria-pressed="false">ICML Core 4</button>
+      <div class="seg" role="group" aria-label="Filter by architecture family">
+        <button type="button" data-lb-fam="all" aria-pressed="true">All Architectures (11)</button>
+        <button type="button" data-lb-fam="latent" aria-pressed="false">Latent DiT / MMDiT (5)</button>
+        <button type="button" data-lb-fam="dual" aria-pressed="false">Dual-Encoder DiT (4)</button>
+        <button type="button" data-lb-fam="vaefree" aria-pressed="false">VAE-Free Unified (2)</button>
       </div>
-      <input class="lb-search" id="lbSearch" type="search" placeholder="Search backbone (Fibo, Qwen, FLUX...)" aria-label="Search backbones"/>
+      <input class="lb-search" id="lbSearch" type="search" placeholder="Filter backbone (FLUX, Fibo, Qwen, MiniMax...)" aria-label="Filter backbones"/>
     </div>
     <div class="lb-meta">
-      <span id="lbSummary">Sorted by LME-15 Keep PSNR (descending). Click any metric column header to sort.</span>
-      <span><b style="color:#c6011f">Red bold</b> = best visible value per column · <code>-</code> = not evaluated in track</span>
+      <span id="lbSummary">Showing 11 backbones (44 rows) grouped by architecture family. Click any metric header to reorder backbone blocks.</span>
+      <span><b style="color:#c6011f">Red bold</b> = best method <b>within each backbone</b> · Perceptual &amp; VLM metrics first</span>
     </div>
     <div class="lb-wrap">
       <table id="lbTable">
         <thead>
           <tr>
-            <th rowspan="2" style="width:42px">#</th>
-            <th rowspan="2">Backbone</th>
+            <th rowspan="2">Backbone &amp; Architecture</th>
             <th rowspan="2">Method</th>
-            <th rowspan="2" class="sortable" data-key="steps" data-dir="asc">Steps<span class="sarr"></span></th>
-            <th rowspan="2" class="sortable" data-key="lora_mb" data-dir="asc">LoRA<span class="sarr"></span></th>
             <th colspan="5">LME-Local-15 (15 Turns, Zero-Shot)</th>
-            <th colspan="4">200-Turn Stress Test</th>
+            <th colspan="7">200-Turn Stress Test (Perceptual, CLIP-I &amp; Qwen3-VL Judge)</th>
             <th colspan="2">Efficiency</th>
-            <th rowspan="2">Weights &amp; Strip</th>
           </tr>
           <tr>
-            <th class="sortable" data-key="lme_psnr" data-dir="desc">PSNR ↑<span class="sarr"></span></th>
             <th class="sortable" data-key="lme_lpips" data-dir="asc">LPIPS ↓<span class="sarr"></span></th>
             <th class="sortable" data-key="lme_de" data-dir="asc">ΔE ↓<span class="sarr"></span></th>
             <th class="sortable" data-key="lme_dL" data-dir="asc">|ΔL*| ↓<span class="sarr"></span></th>
             <th class="sortable" data-key="t15_dino" data-dir="asc">T15 DINO ↓<span class="sarr"></span></th>
-            <th class="sortable" data-key="t100_psnr" data-dir="desc">T100 PSNR ↑<span class="sarr"></span></th>
-            <th class="sortable" data-key="t200_psnr" data-dir="desc">T200 PSNR ↑<span class="sarr"></span></th>
-            <th class="sortable" data-key="t200_de" data-dir="asc">T200 ΔE ↓<span class="sarr"></span></th>
+            <th class="sortable" data-key="lme_psnr" data-dir="desc">PSNR ↑<span class="sarr"></span></th>
+            <th class="sortable" data-key="t200_lpips" data-dir="asc">T200 LPIPS ↓<span class="sarr"></span></th>
+            <th class="sortable" data-key="t200_clip_i" data-dir="desc">CLIP-I ↑<span class="sarr"></span></th>
             <th class="sortable" data-key="t200_dino" data-dir="asc">T200 DINO ↓<span class="sarr"></span></th>
+            <th class="sortable" data-key="vlm_qual" data-dir="desc">VLM Qual ↑<span class="sarr"></span></th>
+            <th class="sortable" data-key="vlm_pres" data-dir="desc">VLM Pres ↑<span class="sarr"></span></th>
+            <th class="sortable" data-key="t200_de" data-dir="asc">T200 ΔE ↓<span class="sarr"></span></th>
+            <th class="sortable" data-key="t200_psnr" data-dir="desc">T200 PSNR ↑<span class="sarr"></span></th>
             <th class="sortable" data-key="ms_turn" data-dir="asc">ms/turn ↓<span class="sarr"></span></th>
             <th class="sortable" data-key="vram_gib" data-dir="asc">VRAM (GiB) ↓<span class="sarr"></span></th>
           </tr>
@@ -605,7 +609,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
         <tbody id="lbBody"></tbody>
       </table>
     </div>
-    <p class="note" style="margin-top:12px">All rows are measured directly from saved evaluation summaries on 512×512 pixel-re-encoded turns with shared seeds. Community 200-Turn Zoo rows evaluate 10 LME-Local-15 chains (all 10 categories) plus a 200-turn portrait stress test (5 cumulative edits + 195 pixel-re-encoded keep turns); ICML Core 4 rows report full 20-chain Table 2 averages (SenseNova-U1.5 further verified through 1,000 turns).</p>
+    <p class="note" style="margin-top:12px">All 11 backbones (44 rows) are evaluated on 512×512 pixel-re-encoded turns with shared seeds and exclusive-GPU latency. Because pixel-wise PSNR over-penalizes harmless 1–2 px sub-pixel framing shifts and texture resampling while favoring mild blur, we prioritize perceptual and semantic stability (<b>LPIPS</b>, <b>CLIP-I</b> via ViT-L/14, <b>DINOv2</b>, <b>CIELAB ΔE / |ΔL*|</b>, and local <b>Qwen3-VL-8B-Instruct</b> Quality/Preservation averaged across T50/T100/T150/T200 on a 1–5 scale) while keeping PSNR as a pixel-strict reference.</p>
   </div>
 </div>
 </section>
@@ -1019,107 +1023,144 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
     if(navigator.clipboard) navigator.clipboard.writeText(txt).then(function(){ b.textContent='Copied!'; setTimeout(function(){ b.textContent='Copy BibTeX'; }, 1600); });
   });
 
-  // PhysGame-style Interactive Sortable Leaderboard
+  // Architecture-Agnostic Grouped Side-by-Side Model Zoo Benchmark
   (function(){
     var raw = window.FORCEEDIT_LEADERBOARD || [];
     var tbody = $('#lbBody'); if(!tbody) return;
-    var state = { mode: 'forceedit', track: 'all', q: '', sortKey: 'lme_psnr', sortDir: 'desc' };
+    var state = { view: 'all4', fam: 'all', q: '', sortKey: null, sortDir: 'asc' };
     var COLS = [
-      {k:'steps', dir:'asc', fmt:function(v){ return v; }},
-      {k:'lora_mb', dir:'asc', fmt:function(v){ return v>0 ? v.toFixed(0)+' MB' : '-'; }},
-      {k:'lme_psnr', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
       {k:'lme_lpips', dir:'asc', fmt:function(v){ return v.toFixed(4); }},
       {k:'lme_de', dir:'asc', fmt:function(v){ return v.toFixed(2); }},
       {k:'lme_dL', dir:'asc', fmt:function(v){ return v.toFixed(2); }},
       {k:'t15_dino', dir:'asc', fmt:function(v){ return v.toFixed(4); }},
-      {k:'t100_psnr', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
-      {k:'t200_psnr', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
-      {k:'t200_de', dir:'asc', fmt:function(v){ return v.toFixed(2); }},
+      {k:'lme_psnr', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
+      {k:'t200_lpips', dir:'asc', fmt:function(v){ return v.toFixed(4); }},
+      {k:'t200_clip_i', dir:'desc', fmt:function(v){ return v.toFixed(4); }},
       {k:'t200_dino', dir:'asc', fmt:function(v){ return v.toFixed(4); }},
+      {k:'vlm_qual', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
+      {k:'vlm_pres', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
+      {k:'t200_de', dir:'asc', fmt:function(v){ return v.toFixed(2); }},
+      {k:'t200_psnr', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
       {k:'ms_turn', dir:'asc', fmt:function(v){ return Math.round(v).toLocaleString(); }},
       {k:'vram_gib', dir:'asc', fmt:function(v){ return v.toFixed(1); }}
     ];
-    var BEST_DIR = {lme_psnr:'max',lme_lpips:'min',lme_de:'min',lme_dL:'min',t15_dino:'min',t100_psnr:'max',t200_psnr:'max',t200_de:'min',t200_dino:'min',ms_turn:'min',vram_gib:'min'};
-    var COL_NAMES = {steps:'Steps',lora_mb:'LoRA Size',lme_psnr:'LME-15 Keep PSNR',lme_lpips:'LME-15 Keep LPIPS',lme_de:'LME-15 Keep ΔE',lme_dL:'LME-15 |ΔL*|',t15_dino:'T15 DINOv2',t100_psnr:'T100 Stress PSNR',t200_psnr:'T200 Stress PSNR',t200_de:'T200 Stress ΔE',t200_dino:'T200 Stress DINOv2',ms_turn:'Per-Turn Latency',vram_gib:'Peak VRAM'};
+    var BEST_DIR = {lme_lpips:'min',lme_de:'min',lme_dL:'min',t15_dino:'min',lme_psnr:'max',t200_lpips:'min',t200_clip_i:'max',t200_dino:'min',vlm_qual:'max',vlm_pres:'max',t200_de:'min',t200_psnr:'max'};
+    var COL_NAMES = {lme_lpips:'LME-15 LPIPS',lme_de:'LME-15 ΔE',lme_dL:'LME-15 |ΔL*|',t15_dino:'T15 DINOv2',lme_psnr:'LME-15 PSNR',t200_lpips:'T200 LPIPS',t200_clip_i:'T200 CLIP-I',t200_dino:'T200 DINOv2',vlm_qual:'VLM Quality (1-5)',vlm_pres:'VLM Preservation (1-5)',t200_de:'T200 ΔE',t200_psnr:'T200 PSNR',ms_turn:'Latency (ms/t)',vram_gib:'Peak VRAM'};
 
-    function matchRow(r){
-      if(state.track !== 'all' && r.track !== state.track) return false;
-      if(state.mode === 'forceedit' && r.mode !== 'forceedit') return false;
-      if(state.mode === 'van_fe' && r.mode !== 'forceedit' && r.mode !== 'vanilla') return false;
-      if((state.mode === 'dsf' || state.mode === 'pab' || state.mode === 'vanilla') && r.mode !== state.mode) return false;
+    // Group flat rows by backbone preserving canonical family order
+    function buildGroups(){
+      var map = {}, order = [];
+      raw.forEach(function(r){
+        if(!map[r.backbone]){ map[r.backbone] = []; order.push(r.backbone); }
+        map[r.backbone].push(r);
+      });
+      return order.map(function(bb){
+        var list = map[bb];
+        var fe = list.find(function(x){ return x.mode === 'forceedit'; }) || list[list.length - 1];
+        return { backbone: bb, meta: fe, rows: list };
+      });
+    }
+
+    function matchGroup(g){
+      var m = g.meta;
+      if(state.fam !== 'all' && m.family !== state.fam) return false;
       if(state.q){
-        var hay = (r.backbone+' '+r.org+' '+r.badge+' '+r.arch+' '+r.method).toLowerCase();
+        var hay = (m.backbone+' '+m.org+' '+m.badge+' '+m.arch+' '+m.family_label).toLowerCase();
         if(hay.indexOf(state.q) < 0) return false;
       }
       return true;
     }
 
     function render(){
-      var rows = raw.filter(matchRow);
+      var groups = buildGroups().filter(matchGroup);
       var sk = state.sortKey, sd = state.sortDir === 'asc' ? 1 : -1;
-      rows.sort(function(a, b){
-        var va = a[sk], vb = b[sk];
-        if(va === null || va === undefined) return 1;
-        if(vb === null || vb === undefined) return -1;
-        if(va !== vb) return (va - vb) * sd;
-        return (b.lme_psnr || 0) - (a.lme_psnr || 0);
-      });
-      var best = {};
-      Object.keys(BEST_DIR).forEach(function(k){
-        var vals = rows.map(function(r){ return r[k]; }).filter(function(v){ return v !== null && v !== undefined; });
-        if(vals.length) best[k] = BEST_DIR[k]==='max' ? Math.max.apply(null, vals) : Math.min.apply(null, vals);
-      });
+      if(sk){
+        groups.sort(function(a, b){
+          var va = a.meta[sk], vb = b.meta[sk];
+          if(va === null || va === undefined) return 1;
+          if(vb === null || vb === undefined) return -1;
+          if(va !== vb) return (va - vb) * sd;
+          return 0;
+        });
+      }
       $$('#lbTable th.sortable').forEach(function(th){
         var k = th.getAttribute('data-key');
         var act = k === sk;
         th.classList.toggle('sort-active', act);
         $('.sarr', th).textContent = act ? (state.sortDir === 'desc' ? '▼' : '▲') : '⇅';
       });
-      var sumEl = $('#lbSummary');
-      if(sumEl) sumEl.textContent = 'Showing '+rows.length+' entries · Sorted by '+(COL_NAMES[sk]||sk)+' ('+(state.sortDir==='desc'?'high → low':'low → high')+'). Click any metric header to re-rank.';
-
+      var totalRows = 0;
       tbody.innerHTML = '';
-      var medals = ['🥇','🥈','🥉'];
-      rows.forEach(function(r, idx){
-        var tr = document.createElement('tr');
-        if(r.mode === 'forceedit') tr.className = 'row-fe';
-        var rankTxt = (r[sk] !== null && r[sk] !== undefined && idx < 3) ? medals[idx] : String(idx + 1);
-        var tagCls = r.mode==='forceedit' ? 'fe' : (r.mode==='pab' ? 'pab' : (r.mode==='dsf' ? 'dsf' : 'van'));
-        var html = '<td class="col-rank">'+rankTxt+'</td>'+
-          '<td class="col-model"><a href="'+r.hf_base+'" target="_blank" rel="noopener">'+r.backbone+'</a><span class="m-sub">'+r.org+' · '+r.badge+' · '+r.arch+'</span></td>'+
-          '<td><span class="m-tag '+tagCls+'">'+r.method+'</span></td>';
-        COLS.forEach(function(c){
-          var v = r[c.k];
-          var cls = [];
-          if(c.k === sk) cls.push('sort-col');
-          if(v !== null && v !== undefined && best[c.k] !== undefined && v === best[c.k]) cls.push('lb-best');
-          var txt = (v === null || v === undefined) ? '-' : c.fmt(v);
-          html += '<td'+(cls.length ? ' class="'+cls.join(' ')+'"' : '')+'>'+txt+'</td>';
+      groups.forEach(function(g){
+        var visible = state.view === 'van_fe'
+          ? g.rows.filter(function(r){ return r.mode === 'vanilla' || r.mode === 'forceedit'; })
+          : g.rows;
+        totalRows += visible.length;
+
+        // Compute best value WITHIN this backbone's visible methods (shows architecture-agnostic gain!)
+        var bestLocal = {};
+        Object.keys(BEST_DIR).forEach(function(k){
+          var vals = visible.map(function(r){ return r[k]; }).filter(function(v){ return v !== null && v !== undefined; });
+          if(vals.length) bestLocal[k] = BEST_DIR[k] === 'max' ? Math.max.apply(null, vals) : Math.min.apply(null, vals);
         });
+
+        var m = g.meta;
         var acts = [];
-        if(r.hf_sub && (r.mode === 'forceedit' || r.mode === 'dsf')){
-          acts.push('<a class="lb-btn hf" href="https://huggingface.co/ming0531/ForceEdit/tree/main/'+r.hf_sub+'" target="_blank" rel="noopener">🤗 LoRA</a>');
+        if(m.hf_sub){
+          acts.push('<a class="lb-btn hf" href="https://huggingface.co/ming0531/ForceEdit/tree/main/'+m.hf_sub+'" target="_blank" rel="noopener">🤗 LoRA ('+m.lora_mb.toFixed(0)+' MB)</a>');
         }
-        if(r.strip){
-          acts.push('<button type="button" class="lb-btn" data-strip="'+r.strip+'" data-title="'+r.backbone+' · 200-Turn 4-Row Stress Test">🖼️ 200t</button>');
+        if(m.strip){
+          acts.push('<button type="button" class="lb-btn" data-strip="'+m.strip+'" data-title="'+m.backbone+' · 200-Turn 4-Row Stress Test">🖼️ 200t Strip</button>');
         }
-        html += '<td><div class="lb-act">'+(acts.length ? acts.join('') : '-')+'</div></td>';
-        tr.innerHTML = html;
-        tbody.appendChild(tr);
+        var bbCell = '<td class="col-model" rowspan="'+visible.length+'">'+
+          '<a class="bb-title" href="'+m.hf_base+'" target="_blank" rel="noopener">'+m.backbone+'</a>'+
+          '<div><span class="fam-pill '+(m.family||'latent')+'">'+(m.family_label||m.arch)+'</span></div>'+
+          '<span class="m-sub">'+m.org+' · '+m.arch+' · '+m.steps+' steps</span>'+
+          '<div class="bb-acts">'+acts.join('')+'</div></td>';
+
+        visible.forEach(function(r, ri){
+          var tr = document.createElement('tr');
+          var rCls = [];
+          if(ri === 0) rCls.push('bb-start');
+          if(r.mode === 'forceedit') rCls.push('row-fe');
+          if(rCls.length) tr.className = rCls.join(' ');
+          var tagCls = r.mode==='forceedit' ? 'fe' : (r.mode==='pab' ? 'pab' : (r.mode==='dsf' ? 'dsf' : 'van'));
+          var html = (ri === 0 ? bbCell : '') + '<td><span class="m-tag '+tagCls+'">'+r.method+'</span></td>';
+          COLS.forEach(function(c){
+            var v = r[c.k];
+            var cls = [];
+            if(c.k === sk) cls.push('sort-col');
+            if(v !== null && v !== undefined && bestLocal[c.k] !== undefined && v === bestLocal[c.k]) cls.push('lb-best');
+            var txt = (v === null || v === undefined) ? '-' : c.fmt(v);
+            html += '<td'+(cls.length ? ' class="'+cls.join(' ')+'"' : '')+'>'+txt+'</td>';
+          });
+          tr.innerHTML = html;
+          tbody.appendChild(tr);
+        });
       });
+
+      var sumEl = $('#lbSummary');
+      if(sumEl){
+        var ordTxt = sk ? ('Backbone blocks ordered by ForceEdit '+(COL_NAMES[sk]||sk)+' ('+(state.sortDir==='desc'?'high → low':'low → high')+')') : 'Grouped by architecture family (Latent DiT · Dual-Encoder DiT · VAE-Free MoT)';
+        sumEl.textContent = 'Showing '+groups.length+' backbones ('+totalRows+' rows) · '+ordTxt+'.';
+      }
     }
 
     $$('#lbTable th.sortable').forEach(function(th){
       th.addEventListener('click', function(){
         var k = th.getAttribute('data-key');
-        var defDir = th.getAttribute('data-dir') || 'desc';
-        if(state.sortKey === k){ state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc'; }
-        else { state.sortKey = k; state.sortDir = defDir; }
+        var defDir = th.getAttribute('data-dir') || 'asc';
+        if(state.sortKey === k){
+          if(state.sortDir === defDir) state.sortDir = (defDir === 'desc' ? 'asc' : 'desc');
+          else { state.sortKey = null; } // 3rd click returns to canonical family grouping
+        } else {
+          state.sortKey = k; state.sortDir = defDir;
+        }
         render();
       });
     });
-    tabs('data-lb-mode', function(v){ state.mode = v; render(); });
-    tabs('data-lb-track', function(v){ state.track = v; render(); });
+    tabs('data-lb-view', function(v){ state.view = v; render(); });
+    tabs('data-lb-fam', function(v){ state.fam = v; render(); });
     var sInp = $('#lbSearch');
     if(sInp) sInp.addEventListener('input', function(){ state.q = sInp.value.trim().toLowerCase(); render(); });
 
