@@ -198,6 +198,49 @@ tr.ours td{background:color-mix(in srgb,var(--accent-soft) 55%,transparent)}
 tr.ours td:first-child{font-weight:700}
 td.best{font-weight:700;color:var(--accent-ink)}
 
+/* PhysGame-style interactive leaderboard */
+.lb-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.lb-search{font:inherit;font-size:13.5px;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);min-width:210px}
+.lb-search:focus{outline:none;border-color:var(--accent)}
+.lb-meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:0 0 12px;font-size:13px;color:var(--muted)}
+.lb-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table#lbTable{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#lbTable thead tr:first-child th{background:var(--accent);color:#fff;border:1px solid color-mix(in srgb,var(--accent) 78%,#000);padding:9px 8px;font-size:12.5px;font-weight:700;letter-spacing:.01em}
+#lbTable thead tr:nth-child(2) th{background:color-mix(in srgb,var(--accent) 84%,#000);color:#f3f7fc;border:1px solid color-mix(in srgb,var(--accent) 70%,#000);padding:7px 7px;font-size:11.8px;font-weight:600}
+#lbTable th.sortable{cursor:pointer;user-select:none;transition:background .12s}
+#lbTable th.sortable:hover{background:color-mix(in srgb,var(--accent) 68%,#000);text-decoration:underline}
+#lbTable th.sort-active{background:color-mix(in srgb,var(--accent) 55%,#000)!important;box-shadow:inset 0 -2.5px 0 #ffd24d}
+#lbTable th .sarr{margin-left:3px;font-size:10px;opacity:.75}
+#lbTable tbody td{padding:8px 8px;border:1px solid var(--line);text-align:center;white-space:nowrap}
+#lbTable tbody tr:nth-child(even){background:color-mix(in srgb,var(--surface-2) 52%,transparent)}
+#lbTable tbody tr:hover{background:color-mix(in srgb,var(--accent-soft) 55%,transparent)}
+#lbTable tbody tr.row-fe{background:color-mix(in srgb,var(--accent-soft) 45%,transparent)}
+#lbTable tbody tr.row-fe:hover{background:color-mix(in srgb,var(--accent-soft) 78%,transparent)}
+#lbTable tbody td.sort-col{background:color-mix(in srgb,var(--accent-soft) 80%,transparent);font-weight:600}
+#lbTable tbody td.lb-best{color:#c6011f;font-weight:750}
+:root[data-theme=dark] #lbTable tbody td.lb-best{color:#ff847c}
+#lbTable td.col-rank{font-weight:700;font-size:13.5px;min-width:38px}
+#lbTable td.col-model{text-align:left;white-space:normal;min-width:175px}
+#lbTable td.col-model a{font-weight:650;color:var(--ink);text-decoration:none}
+#lbTable td.col-model a:hover{color:var(--accent-ink);text-decoration:underline}
+.m-sub{display:block;font-size:11px;color:var(--muted);margin-top:1px}
+.m-tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:650;line-height:1.4}
+.m-tag.fe{background:var(--accent);color:#fff}
+.m-tag.pab{background:var(--accent-soft);color:var(--accent-ink)}
+.m-tag.dsf{background:color-mix(in srgb,#15803d 14%,transparent);color:#15803d}
+:root[data-theme=dark] .m-tag.dsf{color:#6ee7b7}
+.m-tag.van{background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
+.lb-act{display:inline-flex;gap:5px;align-items:center;justify-content:center}
+.lb-btn{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:7px;font:600 11.5px/1.3 inherit;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);text-decoration:none;cursor:pointer}
+.lb-btn:hover{border-color:var(--accent);color:var(--accent-ink)}
+.lb-btn.hf{background:color-mix(in srgb,#ffd21e 20%,transparent);border-color:color-mix(in srgb,#d97706 40%,transparent);color:var(--ink)}
+.lb-modal{position:fixed;inset:0;z-index:120;background:rgb(8 12 18/.82);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:20px}
+.lb-modal.open{display:flex}
+.lb-modal-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;max-width:1160px;width:100%;max-height:92vh;overflow:auto;padding:18px 20px;box-shadow:0 24px 60px rgb(0 0 0/.45)}
+.lb-modal-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.lb-modal-hd h3{font-size:17px}
+.lb-modal-card img{width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
+
 /* faq, related, cite */
 .faq{max-width:820px;margin:0 auto;display:grid;gap:10px}
 .faq details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:0 18px}
@@ -246,7 +289,8 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
     <li><a href="#interactive">Interactive</a></li>
     <li><a href="#race">Speed</a></li>
     <li><a href="#method">Method</a></li>
-    <li><a href="#numbers">Numbers</a></li>
+    <li><a href="#leaderboard">Leaderboard</a></li>
+    <li><a href="#numbers">Tables</a></li>
     <li><a href="#faq">FAQ</a></li>
     <li><a href="#cite">Citation</a></li>
   </ul>
@@ -281,10 +325,14 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
       </div>
       <p class="lead"><b>ForceEdit</b> separates operator-level color bias from state-level anchoring conflict in multi-turn image editing. Few-shot <b>Debiased Self-Forcing (DSF)</b> trains a compact rank-16 LoRA on pixel-space re-encoded rollouts while subtracting unedited-region teacher bias; <b>Progressive Anchor Blending (PAB)</b> mixes an evolving anchor before denoising at zero extra token cost and resets cleanly on global edits.</p>
       <div class="cta">
-        <a class="btn primary" href="#interactive">Explore turn-by-turn</a>
-        <a class="btn" href="#numbers">See the numbers</a>
+        <a class="btn primary" href="#leaderboard">View Leaderboard</a>
+        <a class="btn" href="#interactive">Explore turn-by-turn</a>
       </div>
       <div class="links" aria-label="Resources">
+        <a class="pill" href="#leaderboard">
+          <svg aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="M2 13h3V6H2v7Zm4.5 0h3V3h-3v10ZM11 13h3V8h-3v5Z"/></svg>
+          Leaderboard <small>Multi-Backbone</small>
+        </a>
         <a class="pill" href="https://github.com/ming053l/ForceEdit" target="_blank" rel="noopener">
           <svg aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
           Code <small>GitHub</small>
@@ -355,7 +403,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
       <div class="prose" style="margin:10px 0 0">
         <ul>
           <li><b>Linear color drift under pixel-space re-encoding.</b> Decoding, 8-bit quantization, and re-encoding inject codec residuals each turn, while CFG-guided teachers impart a constant-sign darkening/cooling offset that compounds linearly into neon over-saturation by Turn 15.</li>
-          <li><b>Static source conditioning fights edits.</b> Feeding the source image back into attention halts background drift, yet pulls edited regions back toward the source—resurrecting deleted objects by Turn 3 and stalling global edits.</li>
+          <li><b>Static source conditioning fights edits.</b> Feeding the source image back into attention halts background drift, yet pulls edited regions back toward the source, resurrecting deleted objects by Turn 3 and stalling global edits.</li>
           <li><b>Post-hoc filters break under complex edits.</b> Pixel copying (Emu Edit) leaves halos and over-saturated edits; global latent EMA (VAE-LFA) washes out intended colors; high-frequency wavelet injection (FreqEdit) misses low-frequency color casts.</li>
           <li><b>Rollout tuning &amp; video priors are slow and unanchored.</b> MT-OPSD (30 steps), TailSteer (50 steps), and 10M-video VINCIE-3B (50 steps) run 5.4–22× slower while leaving teacher bias unremoved or compounding re-encoded history.</li>
         </ul>
@@ -365,7 +413,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
       <h3>What ForceEdit does instead</h3>
       <div class="prose" style="margin:10px 0 0">
         <ul>
-          <li><b>Debiased Self-Forcing (DSF) fixes the operator.</b> Trains a compact rank-16 LoRA directly on pixel-space re-encoded rollouts while estimating and subtracting the guided teacher's uniform bias strictly over unedited tokens (median or adaptive 1D Otsu)—no paired edit targets required.</li>
+          <li><b>Debiased Self-Forcing (DSF) fixes the operator.</b> Trains a compact rank-16 LoRA directly on pixel-space re-encoded rollouts while estimating and subtracting the guided teacher's uniform bias strictly over unedited tokens (median or adaptive 1D Otsu), with no paired edit targets required.</li>
           <li><b>Progressive Anchor Blending (PAB) stabilizes the state.</b> Initializes an evolving progressive anchor at clean <i>z</i><sub>0</sub>, blends it into the single conditioning state <em>before</em> denoising at O(1) token cost, commits each local edit via a drift-invariant mask, and resets cleanly on global edits.</li>
           <li><b>Zero inference overhead for DSF, training-free option for PAB.</b> The trained LoRA merges directly into the base weights (0.78–1.30 s/turn with O(1) VRAM), and PAB also works standalone as a training-free drop-in wrapper.</li>
           <li><b>Backbone-agnostic across four architectures.</b> Leaves transformer attention untouched, transferring seamlessly across latent MMDiTs (FLUX.2-klein-4B/9B), dual-encoder editors (Qwen-Image-Edit-2511), and VAE-free models (SenseNova-U1.5-8B-MoT).</li>
@@ -492,16 +540,92 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 
   <div class="card" style="margin-top:22px">
     <h3>Abstract</h3>
-    <p style="margin-top:8px;color:var(--ink-2);font-size:15px;line-height:1.68;text-wrap:pretty">Few-step rectified-flow editors produce crisp single-turn edits, yet chaining them across pixel-space round-trips rapidly collapses natural scenes into over-saturated artifacts. Conversely, anchoring every turn to the clean source image halts background drift, but pulls edited regions backward, resurrecting deleted objects and stalling global edits. We show that these two failures live at distinct levels of the autoregressive loop (<i>operator-level error accumulation</i> versus a <i>state-level transport conflict</i>), and therefore admit a simple, decoupled solution: <b>ForceEdit</b>. At the operator level, <b>Debiased Self-Forcing (DSF)</b> estimates and subtracts uniform teacher color bias strictly over unedited tokens on pixel-space self-rollouts, requiring neither paired targets nor full retraining (&lt;1.5 GPU-hours for a mergeable rank-16 LoRA). At the state level, <b>Progressive Anchor Blending (PAB)</b> replaces growing frame histories with a single progressive anchor at constant memory: it blends the anchor before denoising, stabilizes unedited ODE trajectories during sampling, commits verified local edits via a guarded mask, and resets cleanly on global edits. Being architecture-agnostic, this decoupling transfers zero-shot across latent, dual-encoder, and VAE-free editors with negligible inference overhead, scaling editing to coherent <b>1,000-turn</b> sessions without video pretraining or caches.</p>
+    <p style="margin-top:8px;color:var(--ink-2);font-size:15px;line-height:1.68;text-wrap:pretty">Few-step rectified-flow editors produce crisp single-turn edits, yet chaining them across pixel-space round-trips rapidly collapses natural scenes into over-saturated artifacts. Conversely, anchoring every turn to the clean source image halts background drift, but pulls edited regions backward, resurrecting deleted objects and stalling global edits. We show that these two failures live at distinct levels of the autoregressive loop (<i>operator-level error accumulation</i> versus a <i>state-level transport conflict</i>), and therefore admit a simple, decoupled solution: <b>ForceEdit</b>. At the operator level, <b>Debiased Self-Forcing (DSF)</b> estimates and subtracts uniform teacher color bias strictly over unedited tokens on pixel-space self-rollouts, requiring neither paired targets nor full retraining (&lt;1.5 GPU-hours for a mergeable rank-16 LoRA). At the state level, <b>Progressive Anchor Blending (PAB)</b> replaces growing frame histories with a single progressive anchor at constant memory: it blends the anchor before denoising, stabilizes unedited ODE trajectories during sampling, commits verified local edits via a guarded mask, and resets cleanly on global edits. Being architecture-agnostic, this decoupling transfers zero-shot across latent, dual-encoder, and VAE-free editors with negligible inference overhead, scaling editing to coherent <b>1,000-turn</b> processes without video pretraining adaptation or caches.</p>
   </div>
 </div>
 </section>
 
-<section class="alt" id="numbers">
+<section class="alt" id="leaderboard">
 <div class="wrap">
   <div class="head">
-    <p class="eyebrow">05 <b>/</b> Numbers</p>
-    <h2>Zero-shot benchmarks <em>across four architectures</em></h2>
+    <p class="eyebrow">05 <b>/</b> Multi-Backbone Leaderboard</p>
+    <h2>Interactive <em>ForceEdit Leaderboard</em></h2>
+    <p>Sortable zero-shot results across community editors and ICML core backbones (512×512, pixel round-trip, shared seeds). Click any metric header to re-rank; inspect 4-row ablations (<code>Vanilla</code> / <code>DSF only</code> / <code>PAB only</code> / <code>ForceEdit</code>), efficiency, and 200-turn stress tests.</p>
+  </div>
+
+  <div class="card">
+    <div class="lb-controls">
+      <div class="seg" role="group" aria-label="Filter by method mode">
+        <button type="button" data-lb-mode="forceedit" aria-pressed="true">ForceEdit Ranking</button>
+        <button type="button" data-lb-mode="all" aria-pressed="false">All 4-Way Rows</button>
+        <button type="button" data-lb-mode="van_fe" aria-pressed="false">Vanilla vs. ForceEdit</button>
+        <button type="button" data-lb-mode="dsf" aria-pressed="false">DSF only</button>
+        <button type="button" data-lb-mode="pab" aria-pressed="false">PAB only</button>
+        <button type="button" data-lb-mode="vanilla" aria-pressed="false">Vanilla</button>
+      </div>
+      <div class="seg" role="group" aria-label="Filter by track">
+        <button type="button" data-lb-track="all" aria-pressed="true">All Backbones</button>
+        <button type="button" data-lb-track="community" aria-pressed="false">200-Turn Zoo</button>
+        <button type="button" data-lb-track="paper" aria-pressed="false">ICML Core 4</button>
+      </div>
+      <input class="lb-search" id="lbSearch" type="search" placeholder="Search backbone (Fibo, Qwen, FLUX...)" aria-label="Search backbones"/>
+    </div>
+    <div class="lb-meta">
+      <span id="lbSummary">Sorted by LME-15 Keep PSNR (descending). Click any metric column header to sort.</span>
+      <span><b style="color:#c6011f">Red bold</b> = best visible value per column · <code>-</code> = not evaluated in track</span>
+    </div>
+    <div class="lb-wrap">
+      <table id="lbTable">
+        <thead>
+          <tr>
+            <th rowspan="2" style="width:42px">#</th>
+            <th rowspan="2">Backbone</th>
+            <th rowspan="2">Method</th>
+            <th rowspan="2" class="sortable" data-key="steps" data-dir="asc">Steps<span class="sarr"></span></th>
+            <th rowspan="2" class="sortable" data-key="lora_mb" data-dir="asc">LoRA<span class="sarr"></span></th>
+            <th colspan="5">LME-Local-15 (15 Turns, Zero-Shot)</th>
+            <th colspan="4">200-Turn Stress Test</th>
+            <th colspan="2">Efficiency</th>
+            <th rowspan="2">Weights &amp; Strip</th>
+          </tr>
+          <tr>
+            <th class="sortable" data-key="lme_psnr" data-dir="desc">PSNR ↑<span class="sarr"></span></th>
+            <th class="sortable" data-key="lme_lpips" data-dir="asc">LPIPS ↓<span class="sarr"></span></th>
+            <th class="sortable" data-key="lme_de" data-dir="asc">ΔE ↓<span class="sarr"></span></th>
+            <th class="sortable" data-key="lme_dL" data-dir="asc">|ΔL*| ↓<span class="sarr"></span></th>
+            <th class="sortable" data-key="t15_dino" data-dir="asc">T15 DINO ↓<span class="sarr"></span></th>
+            <th class="sortable" data-key="t100_psnr" data-dir="desc">T100 PSNR ↑<span class="sarr"></span></th>
+            <th class="sortable" data-key="t200_psnr" data-dir="desc">T200 PSNR ↑<span class="sarr"></span></th>
+            <th class="sortable" data-key="t200_de" data-dir="asc">T200 ΔE ↓<span class="sarr"></span></th>
+            <th class="sortable" data-key="t200_dino" data-dir="asc">T200 DINO ↓<span class="sarr"></span></th>
+            <th class="sortable" data-key="ms_turn" data-dir="asc">ms/turn ↓<span class="sarr"></span></th>
+            <th class="sortable" data-key="vram_gib" data-dir="asc">VRAM (GiB) ↓<span class="sarr"></span></th>
+          </tr>
+        </thead>
+        <tbody id="lbBody"></tbody>
+      </table>
+    </div>
+    <p class="note" style="margin-top:12px">All rows are measured directly from saved evaluation summaries on 512×512 pixel-re-encoded turns with shared seeds. Community 200-Turn Zoo rows evaluate 10 LME-Local-15 chains (all 10 categories) plus a 200-turn portrait stress test (5 cumulative edits + 195 pixel-re-encoded keep turns); ICML Core 4 rows report full 20-chain Table 2 averages (SenseNova-U1.5 further verified through 1,000 turns).</p>
+  </div>
+</div>
+</section>
+
+<div class="lb-modal" id="lbModal" role="dialog" aria-modal="true" aria-labelledby="lbModalTitle">
+  <div class="lb-modal-card">
+    <div class="lb-modal-hd">
+      <h3 id="lbModalTitle">200-Turn Stress Test</h3>
+      <button class="btn" id="lbModalClose" type="button" style="padding:5px 12px;font-size:13px">Close (Esc)</button>
+    </div>
+    <p class="note" style="margin-bottom:10px">Rows (top to bottom): <b>1. Vanilla</b> · <b>2. DSF only</b> · <b>3. PAB only</b> · <b>4. ForceEdit (Ours)</b>. Columns: <code>T0</code> · <code>T5</code> · <code>T25</code> · <code>T50</code> · <code>T100</code> · <code>T150</code> · <code>T200</code>.</p>
+    <img id="lbModalImg" src="" alt="200-turn 4-row stress test strip"/>
+  </div>
+</div>
+
+<section id="numbers">
+<div class="wrap">
+  <div class="head">
+    <p class="eyebrow">06 <b>/</b> Paper Tables</p>
+    <h2>Zero-shot benchmarks <em>across four core architectures</em></h2>
     <p>All evaluations use shared seeds and real pixel-space re-encoding at 512×512 across latent MMDiTs, dual-encoder editors, and VAE-free unified models.</p>
   </div>
 
@@ -585,10 +709,10 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 </div>
 </section>
 
-<section id="faq">
+<section class="alt" id="faq">
 <div class="wrap">
   <div class="head">
-    <p class="eyebrow">06 <b>/</b> FAQ</p>
+    <p class="eyebrow">07 <b>/</b> FAQ</p>
     <h2>Questions</h2>
   </div>
   <div class="faq">
@@ -597,12 +721,12 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
     <details><summary>Why does DSF train in under 1.5 GPU-hours with no paired edit targets?</summary><p>Pretrained few-step editors already master single-turn semantics. DSF only needs to cancel low-dimensional codec residuals and teacher color bias, so adapting a compact rank-16 LoRA via origin-conditioned self-forcing and debiased DMD converges in 50–75 student updates using only source images and text instruction chains.</p></details>
     <details><summary>What happens on object removals and global edits (relighting, background replacement)?</summary><p>Because PAB updates the progressive anchor strictly on edited regions via a median-centered edit mask, removed objects are overwritten in the anchor once and stay permanently gone on all later turns. When a turn alters the scene globally (crossing the area or median CIE Lab reset threshold), the global reset gate refreshes the anchor cleanly so global edits are never suppressed.</p></details>
     <details><summary>Does PAB require extra VAE decodes at inference time?</summary><p>No. While the default detector computes median-centered CIE Lab differences on the already-decoded turn image (~40 ms on CPU), ForceEdit also provides a zero-decode latent-space RMS+Sobel detector that matches Lab accuracy at 1.00× vanilla latency with zero intermediate VAE decodes.</p></details>
-    <details><summary>Is ForceEdit robust to lossy JPEG re-encoding between turns?</summary><p>Yes. Across 12-turn portrait sessions serialized through repeated JPEG-90 compression, ForceEdit achieves 38.39 dB keep-turn PSNR and 5.98 Turn-12 ΔE—outperforming even latent-only vanilla FLUX.2-klein-4B by +9.50 dB.</p></details>
+    <details><summary>Is ForceEdit robust to lossy JPEG re-encoding between turns?</summary><p>Yes. Across 12-turn portrait processes serialized through repeated JPEG-90 compression, ForceEdit achieves 38.39 dB keep-turn PSNR and 5.98 Turn-12 ΔE, outperforming even latent-only vanilla FLUX.2-klein-4B by +9.50 dB.</p></details>
   </div>
 </div>
 </section>
 
-<section class="alt" id="related">
+<section id="related">
 <div class="wrap">
   <div class="head">
     <p class="eyebrow">Related work</p>
@@ -618,7 +742,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 </div>
 </section>
 
-<section id="cite">
+<section class="alt" id="cite">
 <div class="wrap">
   <div class="head">
     <p class="eyebrow">Citation &amp; License</p>
@@ -642,6 +766,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   <div class="wrap">ForceEdit · University at Albany (SUNY) &amp; National Yang Ming Chiao Tung University · <a href="https://github.com/ming053l/ForceEdit" target="_blank" rel="noopener">GitHub</a></div>
 </footer>
 
+<script src="assets/leaderboard_data.js"></script>
 <script>
 (function(){
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -768,7 +893,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
         [6,'Turn 6 (Edit 2 + 2 keep turns): Add a baby elephant walking beside the adult.'],
         [9,'Turn 9 (Edit 3 + 2 keep turns): Add a lone acacia tree in the background.'],
         [12,'Turn 12 (Edit 4 + 2 keep turns): Replace the lone acacia tree with a tall termite mound.'],
-        [15,'Turn 15 (Edit 5 + 2 keep turns): Raise the elephant trunk — Vanilla turns neon magenta while ForceEdit stays natural.']
+        [15,'Turn 15 (Edit 5 + 2 keep turns): Raise the elephant trunk; Vanilla turns neon magenta while ForceEdit stays natural.']
       ]
     },
     ap044: {
@@ -858,7 +983,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 
   // Paper figure switcher
   var FIGS = {
-    overview:['assets/figs/overview.jpg','Figure 2: ForceEdit decouples (a) Debiased Self-Forcing (pixel-space rollouts, Keep-ID recovery, and 1D-Otsu/median color-bias removal) from (b) Progressive Anchor Blending (single-anchor pre-DiT blending, Blended-Flow ODE anchoring, guarded edit masking, and progressive anchor updates or resets).'],
+    overview:['assets/figs/overview.jpg','Figure 2: ForceEdit decouples (a) Debiased Self-Forcing (pixel-space rollouts, keep-turn recovery, and 1D-Otsu/median color-bias removal) from (b) Progressive Anchor Blending (single-anchor pre-DiT blending, Blended-Flow ODE anchoring, guarded edit masking, and progressive anchor updates or resets).'],
     toy:['assets/figs/toy_dynamics.jpg','Figure 1: Scaling multi-turn image editing across long horizons. (a) Open-loop error accumulation collapses scenes by Turn 100 and Turn 1,000. (b) Static source anchoring creates a transport conflict that reverts deletions through Turn 1,000. (c) ForceEdit preserves all five edits cleanly through Turn 1,000 (SenseNova-U1.5-8B-MoT). (d) Across 1,000 consecutive active edits (ActiveEdit-1000, FLUX.2-klein-9B), ForceEdit extends stable editing far beyond the ~15-turn horizon with negligible overhead.'],
     qual:['assets/figs/qual_grid.jpg','Figure 3: Three unseen LME-Local-15 scenes through Turn 15 across FLUX.2-klein-4B, Qwen-Image-Edit-2511, VINCIE-3B, and training-free filters.'],
     ap:['assets/figs/add_preserve.jpg','Figure 4: Turn-by-turn Add & Preserve trajectories across 100 images × 10 cumulative edits on FLUX.2-klein-9B and SenseNova-U1.5-8B-MoT (PSNR, SSIM, LPIPS, MTEdit DRS, and Content Consistency; ±1 SE). ForceEdit holds top preservation and perceptual fidelity across both backbones.'],
@@ -893,6 +1018,126 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
     var b=$('#copyBib'), txt=$('#bib').textContent;
     if(navigator.clipboard) navigator.clipboard.writeText(txt).then(function(){ b.textContent='Copied!'; setTimeout(function(){ b.textContent='Copy BibTeX'; }, 1600); });
   });
+
+  // PhysGame-style Interactive Sortable Leaderboard
+  (function(){
+    var raw = window.FORCEEDIT_LEADERBOARD || [];
+    var tbody = $('#lbBody'); if(!tbody) return;
+    var state = { mode: 'forceedit', track: 'all', q: '', sortKey: 'lme_psnr', sortDir: 'desc' };
+    var COLS = [
+      {k:'steps', dir:'asc', fmt:function(v){ return v; }},
+      {k:'lora_mb', dir:'asc', fmt:function(v){ return v>0 ? v.toFixed(0)+' MB' : '-'; }},
+      {k:'lme_psnr', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
+      {k:'lme_lpips', dir:'asc', fmt:function(v){ return v.toFixed(4); }},
+      {k:'lme_de', dir:'asc', fmt:function(v){ return v.toFixed(2); }},
+      {k:'lme_dL', dir:'asc', fmt:function(v){ return v.toFixed(2); }},
+      {k:'t15_dino', dir:'asc', fmt:function(v){ return v.toFixed(4); }},
+      {k:'t100_psnr', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
+      {k:'t200_psnr', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
+      {k:'t200_de', dir:'asc', fmt:function(v){ return v.toFixed(2); }},
+      {k:'t200_dino', dir:'asc', fmt:function(v){ return v.toFixed(4); }},
+      {k:'ms_turn', dir:'asc', fmt:function(v){ return Math.round(v).toLocaleString(); }},
+      {k:'vram_gib', dir:'asc', fmt:function(v){ return v.toFixed(1); }}
+    ];
+    var BEST_DIR = {lme_psnr:'max',lme_lpips:'min',lme_de:'min',lme_dL:'min',t15_dino:'min',t100_psnr:'max',t200_psnr:'max',t200_de:'min',t200_dino:'min',ms_turn:'min',vram_gib:'min'};
+    var COL_NAMES = {steps:'Steps',lora_mb:'LoRA Size',lme_psnr:'LME-15 Keep PSNR',lme_lpips:'LME-15 Keep LPIPS',lme_de:'LME-15 Keep ΔE',lme_dL:'LME-15 |ΔL*|',t15_dino:'T15 DINOv2',t100_psnr:'T100 Stress PSNR',t200_psnr:'T200 Stress PSNR',t200_de:'T200 Stress ΔE',t200_dino:'T200 Stress DINOv2',ms_turn:'Per-Turn Latency',vram_gib:'Peak VRAM'};
+
+    function matchRow(r){
+      if(state.track !== 'all' && r.track !== state.track) return false;
+      if(state.mode === 'forceedit' && r.mode !== 'forceedit') return false;
+      if(state.mode === 'van_fe' && r.mode !== 'forceedit' && r.mode !== 'vanilla') return false;
+      if((state.mode === 'dsf' || state.mode === 'pab' || state.mode === 'vanilla') && r.mode !== state.mode) return false;
+      if(state.q){
+        var hay = (r.backbone+' '+r.org+' '+r.badge+' '+r.arch+' '+r.method).toLowerCase();
+        if(hay.indexOf(state.q) < 0) return false;
+      }
+      return true;
+    }
+
+    function render(){
+      var rows = raw.filter(matchRow);
+      var sk = state.sortKey, sd = state.sortDir === 'asc' ? 1 : -1;
+      rows.sort(function(a, b){
+        var va = a[sk], vb = b[sk];
+        if(va === null || va === undefined) return 1;
+        if(vb === null || vb === undefined) return -1;
+        if(va !== vb) return (va - vb) * sd;
+        return (b.lme_psnr || 0) - (a.lme_psnr || 0);
+      });
+      var best = {};
+      Object.keys(BEST_DIR).forEach(function(k){
+        var vals = rows.map(function(r){ return r[k]; }).filter(function(v){ return v !== null && v !== undefined; });
+        if(vals.length) best[k] = BEST_DIR[k]==='max' ? Math.max.apply(null, vals) : Math.min.apply(null, vals);
+      });
+      $$('#lbTable th.sortable').forEach(function(th){
+        var k = th.getAttribute('data-key');
+        var act = k === sk;
+        th.classList.toggle('sort-active', act);
+        $('.sarr', th).textContent = act ? (state.sortDir === 'desc' ? '▼' : '▲') : '⇅';
+      });
+      var sumEl = $('#lbSummary');
+      if(sumEl) sumEl.textContent = 'Showing '+rows.length+' entries · Sorted by '+(COL_NAMES[sk]||sk)+' ('+(state.sortDir==='desc'?'high → low':'low → high')+'). Click any metric header to re-rank.';
+
+      tbody.innerHTML = '';
+      var medals = ['🥇','🥈','🥉'];
+      rows.forEach(function(r, idx){
+        var tr = document.createElement('tr');
+        if(r.mode === 'forceedit') tr.className = 'row-fe';
+        var rankTxt = (r[sk] !== null && r[sk] !== undefined && idx < 3) ? medals[idx] : String(idx + 1);
+        var tagCls = r.mode==='forceedit' ? 'fe' : (r.mode==='pab' ? 'pab' : (r.mode==='dsf' ? 'dsf' : 'van'));
+        var html = '<td class="col-rank">'+rankTxt+'</td>'+
+          '<td class="col-model"><a href="'+r.hf_base+'" target="_blank" rel="noopener">'+r.backbone+'</a><span class="m-sub">'+r.org+' · '+r.badge+' · '+r.arch+'</span></td>'+
+          '<td><span class="m-tag '+tagCls+'">'+r.method+'</span></td>';
+        COLS.forEach(function(c){
+          var v = r[c.k];
+          var cls = [];
+          if(c.k === sk) cls.push('sort-col');
+          if(v !== null && v !== undefined && best[c.k] !== undefined && v === best[c.k]) cls.push('lb-best');
+          var txt = (v === null || v === undefined) ? '-' : c.fmt(v);
+          html += '<td'+(cls.length ? ' class="'+cls.join(' ')+'"' : '')+'>'+txt+'</td>';
+        });
+        var acts = [];
+        if(r.hf_sub && (r.mode === 'forceedit' || r.mode === 'dsf')){
+          acts.push('<a class="lb-btn hf" href="https://huggingface.co/ming0531/ForceEdit/tree/main/'+r.hf_sub+'" target="_blank" rel="noopener">🤗 LoRA</a>');
+        }
+        if(r.strip){
+          acts.push('<button type="button" class="lb-btn" data-strip="'+r.strip+'" data-title="'+r.backbone+' · 200-Turn 4-Row Stress Test">🖼️ 200t</button>');
+        }
+        html += '<td><div class="lb-act">'+(acts.length ? acts.join('') : '-')+'</div></td>';
+        tr.innerHTML = html;
+        tbody.appendChild(tr);
+      });
+    }
+
+    $$('#lbTable th.sortable').forEach(function(th){
+      th.addEventListener('click', function(){
+        var k = th.getAttribute('data-key');
+        var defDir = th.getAttribute('data-dir') || 'desc';
+        if(state.sortKey === k){ state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc'; }
+        else { state.sortKey = k; state.sortDir = defDir; }
+        render();
+      });
+    });
+    tabs('data-lb-mode', function(v){ state.mode = v; render(); });
+    tabs('data-lb-track', function(v){ state.track = v; render(); });
+    var sInp = $('#lbSearch');
+    if(sInp) sInp.addEventListener('input', function(){ state.q = sInp.value.trim().toLowerCase(); render(); });
+
+    // 200-Turn Lightbox modal
+    var modal = $('#lbModal'), mImg = $('#lbModalImg'), mTit = $('#lbModalTitle');
+    tbody.addEventListener('click', function(ev){
+      var btn = ev.target.closest('button[data-strip]');
+      if(!btn) return;
+      mImg.src = btn.getAttribute('data-strip');
+      mTit.textContent = btn.getAttribute('data-title');
+      modal.classList.add('open');
+    });
+    function closeModal(){ modal.classList.remove('open'); }
+    $('#lbModalClose').addEventListener('click', closeModal);
+    modal.addEventListener('click', function(ev){ if(ev.target === modal) closeModal(); });
+    document.addEventListener('keydown', function(ev){ if(ev.key === 'Escape') closeModal(); });
+    render();
+  })();
 })();
 </script>
 </body>
