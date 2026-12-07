@@ -51,9 +51,9 @@ Chain 15–1,000 sequential image edits without color drift, neon over-saturatio
 ### Release Checklist
 
 - ✅ Core `forceedit` package (DSF debiasing, Lab & zero-decode latent PAB, dual-encoder anchor sync, drop-in `ForceEditSession`)
-- ✅ Multi-backbone DSF LoRA trainers (`FLUX.2-klein-4B/9B`, `flux-3-image-klein`, `FLUX.1-Kontext-dev`, `Fibo-2.0-edit-turbo`, `Qwen-Image-2.1-Turbo`, `Qwen-Image-Edit-2511`, `SenseNova-U1.5/U1.6-8B-MoT`, `LongCat-Image-Edit-Turbo`)
+- ✅ Multi-backbone DSF LoRA trainers (`FLUX.2-klein-4B/9B`, `flux-3-image-klein`, `FLUX.1-Kontext-dev`, `Fibo-2.0-edit-turbo`, `Qwen-Image-2.1-Turbo`, `Qwen-Image-Edit-2511`, `LongCat-Image-Edit-Turbo`, `MiniMax-H3-Image`, `SenseNova-U1.5/U1.6-8B-MoT`)
 - ✅ Training-free baselines (`Emu Edit`, `VAE-LFA`, `FreqEdit`) and unit test suite (`tests/test_core.py`)
-- ✅ Pretrained ForceEdit DSF LoRA weights on [Hugging Face Hub (`ming0531/ForceEdit`)](https://huggingface.co/ming0531/ForceEdit) (`FLUX.2-klein-4B/9B`, `flux-3-image-klein`, `FLUX.1-Kontext-dev`, `Fibo-2.0-edit-turbo`, `Qwen-Image-2.1-Turbo`, `Qwen-Image-Edit-2511`, `SenseNova-U1.5/U1.6-8B-MoT`, `LongCat-Image-Edit-Turbo`)
+- ✅ Pretrained ForceEdit DSF LoRA weights for **all 11 backbones** on [Hugging Face Hub (`ming0531/ForceEdit`)](https://huggingface.co/ming0531/ForceEdit) (`FLUX.2-klein-4B/9B`, `Fibo-2.0-edit-turbo`, `flux-3-image-klein`, `FLUX.1-Kontext-dev`, `Qwen-Image-Edit-2511`, `Qwen-Image-2.1-Turbo`, `LongCat-Image-Edit-Turbo`, `MiniMax-H3-Image`, `SenseNova-U1.5/U1.6-8B-MoT`)
 
 ---
 
@@ -173,18 +173,26 @@ On **10-Turn Add & Preserve** (100 images × 10 cumulative edits), ForceEdit hol
 
 ---
 
-### Extended Community Backbone Zoo (Contractive DSF-v2, 4-Row + 200-Turn Stress Verified)
+### Architecture-Agnostic Model Zoo (11 Backbones, 4-Way Ablations & 200-Turn Stress Verified)
 
-Full sortable metrics, per-row efficiency, and 200-turn visual strips are live on the [ForceEdit Interactive Leaderboard](https://ming053l.github.io/ForceEdit/#leaderboard) and [Hugging Face Hub (`ming0531/ForceEdit`)](https://huggingface.co/ming0531/ForceEdit).
+Full side-by-side 4-way ablations (`Vanilla` / `DSF only` / `PAB only` / `ForceEdit`), exclusive-GPU timings, and 200-turn visual strips across all 11 open-weight editors are live on the [ForceEdit Interactive Model Zoo Benchmark](https://ming053l.github.io/ForceEdit/#leaderboard) and [Hugging Face Hub (`ming0531/ForceEdit`)](https://huggingface.co/ming0531/ForceEdit). Because pixel-wise PSNR over-penalizes harmless 1–2 px sub-pixel framing shifts over 200 turns, we report **LPIPS ↓**, **CLIP-I ↑** (ViT-L/14), **DINOv2 ↓**, and local **Qwen3-VL-8B-Instruct Quality / Preservation (1–5)** alongside PSNR.
 
-| Base Model | Steps | Vanilla PSNR | DSF only PSNR | PAB only PSNR | **ForceEdit PSNR ↑** | Stress-200 (Van → T100 / T200 PSNR ↑) | Efficiency (ForceEdit) | HF LoRA |
-|---|---:|---:|---:|---:|---:|---:|---:|---|
-| [`briaai/Fibo-2.0-edit-turbo`](https://huggingface.co/briaai/Fibo-2.0-edit-turbo) (#1 AA Open) | 4 | 28.83 | 34.37 | 38.28 | **43.49** (LPIPS **0.0020**) | 4.15 → **45.50 / 45.67** | 2428 ms · 25.0 GiB | [`fibo_20_edit_turbo/`](https://huggingface.co/ming0531/ForceEdit/tree/main/fibo_20_edit_turbo) |
-| [`Qwen/Qwen-Image-2.1-Turbo`](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo) (#2 AA Open) | 8 | 25.02 | 31.28 | 29.55 | **34.14** (LPIPS **0.0418**) | 7.52 → **15.27 / 14.51** | 3253 ms · 32.2 GiB | [`qwen_image_21_turbo/`](https://huggingface.co/ming0531/ForceEdit/tree/main/qwen_image_21_turbo) |
-| [`black-forest-labs/flux-3-image-klein`](https://huggingface.co/black-forest-labs/flux-3-image-klein) (971K+ dl) | 16 | 26.94 | 28.63 | 36.25 | **40.02** (LPIPS **0.0055**) | 8.22 → **34.76 / 19.96** | 2676 ms · 20.5 GiB | [`flux3_image_klein/`](https://huggingface.co/ming0531/ForceEdit/tree/main/flux3_image_klein) |
-| [`sensenova/SenseNova-U1.6-8B-MoT`](https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT) (VAE-Free) | 8 | 21.92 | 31.86 | 31.12 | **39.62** (LPIPS **0.0079**) | 5.34 → **33.10 / 24.66** | 681 ms · 33.5 GiB | [`sensenova_u16_8b/`](https://huggingface.co/ming0531/ForceEdit/tree/main/sensenova_u16_8b) |
-| [`black-forest-labs/FLUX.1-Kontext-dev`](https://huggingface.co/black-forest-labs/FLUX.1-Kontext-dev) (AA #15) | 16 | 20.69 | 21.25 | 24.10 | **26.91** (LPIPS **0.1570**) | 9.33 → **21.19 / 14.62** | 7392 ms · 32.8 GiB | [`flux1_kontext_dev/`](https://huggingface.co/ming0531/ForceEdit/tree/main/flux1_kontext_dev) |
-| [`meituan-longcat/LongCat-Image-Edit-Turbo`](https://huggingface.co/meituan-longcat/LongCat-Image-Edit-Turbo) (AA #13) | 8 | 15.74 | 17.23 | 17.75 | **18.47** (LPIPS **0.2082**) | 5.77 → **9.76 / 6.49** | 1879 ms · 28.6 GiB | [`longcat_image_edit_turbo/`](https://huggingface.co/ming0531/ForceEdit/tree/main/longcat_image_edit_turbo) |
+| Architecture & Base Model | Steps | LME-15 LPIPS ↓ (Van → FE) | LME-15 PSNR ↑ (Van → FE) | T200 LPIPS ↓ (Van → FE) | T200 CLIP-I ↑ (Van → FE) | T200 DINO ↓ (Van → FE) | VLM Qual/Pres ↑ (FE) | Exclusive Latency (FE) | HF LoRA |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| **Latent DiT / MMDiT** | | | | | | | | | |
+| [`FLUX.2-klein-4B`](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) | 4 | 0.0330 → **0.0038** | 28.01 → **41.31** | 0.5124 → **0.0008** | 0.4464 → **0.9958** | 0.9672 → **0.2202** | **5.00 / 5.00** | 529 ms · 15.8 GiB | [`flux2_klein_4b/`](https://huggingface.co/ming0531/ForceEdit/tree/main/flux2_klein_4b) |
+| [`FLUX.2-klein-9B`](https://huggingface.co/black-forest-labs/FLUX.2-klein-9B) | 4 | 0.0279 → **0.0029** | 29.07 → **41.76** | 0.4958 → **0.0004** | 0.4270 → **0.9985** | 0.9042 → **0.2155** | **5.00 / 5.00** | 935 ms · 32.9 GiB | [`flux2_klein_9b/`](https://huggingface.co/ming0531/ForceEdit/tree/main/flux2_klein_9b) |
+| [`Fibo-2.0-edit-turbo`](https://huggingface.co/briaai/Fibo-2.0-edit-turbo) | 4 | 0.0332 → **0.0020** | 28.83 → **43.49** | 0.6870 → **0.0005** | 0.4353 → **0.9976** | 0.9209 → **0.2045** | **5.00 / 4.00** | 1299 ms · 24.5 GiB | [`fibo_20_edit_turbo/`](https://huggingface.co/ming0531/ForceEdit/tree/main/fibo_20_edit_turbo) |
+| [`flux-3-image-klein`](https://huggingface.co/black-forest-labs/flux-3-image-klein) | 16 | 0.0496 → **0.0055** | 26.94 → **40.02** | 1.0610 → **0.1082** | 0.3948 → **0.8962** | 1.0041 → **0.1782** | **5.00 / 4.75** | 2353 ms · 19.9 GiB | [`flux3_image_klein/`](https://huggingface.co/ming0531/ForceEdit/tree/main/flux3_image_klein) |
+| [`FLUX.1-Kontext-dev`](https://huggingface.co/black-forest-labs/FLUX.1-Kontext-dev) | 16 | 0.1834 → **0.1570** | 20.69 → **26.91** | 0.6769 → **0.3415** | 0.3974 → **0.8676** | 0.9986 → **0.3382** | **5.00 / 4.00** | 4167 ms · 32.4 GiB | [`flux1_kontext_dev/`](https://huggingface.co/ming0531/ForceEdit/tree/main/flux1_kontext_dev) |
+| **Dual-Encoder DiT** | | | | | | | | | |
+| [`Qwen-Image-Edit-2511`](https://huggingface.co/Qwen/Qwen-Image-Edit-2511) | 4 | 0.1835 → **0.0546** | 23.57 → **32.87** | 0.5234 → **0.4079** | 0.5581 → **0.8047** | 0.7124 → **0.2559** | **4.50 / 4.00** | 1366 ms · 55.4 GiB | [`qwen_image_edit_2511/`](https://huggingface.co/ming0531/ForceEdit/tree/main/qwen_image_edit_2511) |
+| [`Qwen-Image-2.1-Turbo`](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo) | 8 | 0.0988 → **0.0186** | 25.27 → **39.17** | 0.7428 → **0.0956** | 0.4428 → **0.8854** | 0.9965 → **0.1875** | **4.75 / 3.75** | 1920 ms · 32.2 GiB | [`qwen_image_21_turbo/`](https://huggingface.co/ming0531/ForceEdit/tree/main/qwen_image_21_turbo) |
+| [`LongCat-Image-Edit-Turbo`](https://huggingface.co/meituan-longcat/LongCat-Image-Edit-Turbo) | 8 | 0.2285 → **0.1559** | 15.74 → **21.22** | 0.8182 → 0.8196 | 0.4528 → **0.4733** | 0.8297 → **0.6668** | **4.00 / 3.75** | 1328 ms · 28.2 GiB | [`longcat_image_edit_turbo/`](https://huggingface.co/ming0531/ForceEdit/tree/main/longcat_image_edit_turbo) |
+| [`MiniMax-H3-Image`](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image) (33B) | 6 | 0.1816 → **0.0889** | 20.85 → **26.20** | 0.7501 → **0.5175** | 0.5981 → 0.5116 | 0.9495 → **0.6328** | **3.75 / 1.50** | 2720 ms · 127.2 GiB (2-GPU) | [`minimax_h3_image/`](https://huggingface.co/ming0531/ForceEdit/tree/main/minimax_h3_image) |
+| **VAE-Free Unified MoT** | | | | | | | | | |
+| [`SenseNova-U1.5-8B-MoT`](https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT) | 8 | 0.0496 → **0.0051** | 29.47 → **43.82** | 0.8037 → **0.0235** | 0.2435 → **0.9804** | 0.9304 → **0.1793** | **5.00 / 4.00** | 694 ms · 33.1 GiB | [`sensenova_u15_8b/`](https://huggingface.co/ming0531/ForceEdit/tree/main/sensenova_u15_8b) |
+| [`SenseNova-U1.6-8B-MoT`](https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT) | 8 | 0.1118 → **0.0079** | 21.92 → **39.62** | 0.7615 → **0.0634** | 0.4457 → **0.9618** | 0.9555 → **0.1907** | **5.00 / 4.00** | 681 ms · 33.5 GiB | [`sensenova_u16_8b/`](https://huggingface.co/ming0531/ForceEdit/tree/main/sensenova_u16_8b) |
 
 ---
 
