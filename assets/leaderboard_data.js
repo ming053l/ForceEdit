@@ -28,6 +28,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.4464,
     "vlm_qual": 1.0,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "strip_rows": 7
   },
   {
@@ -59,6 +60,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.6621,
     "vlm_qual": 3.75,
     "vlm_pres": 3.5,
+    "vlm_edit": 4.25,
     "strip_rows": 7
   },
   {
@@ -90,6 +92,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.4352,
     "vlm_qual": 1.25,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "strip_rows": 7
   },
   {
@@ -121,6 +124,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.4294,
     "vlm_qual": 1.0,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "strip_rows": 7
   },
   {
@@ -152,6 +156,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.3918,
     "vlm_qual": 1.0,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "strip_rows": 7
   },
   {
@@ -183,6 +188,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.9957,
     "vlm_qual": 5.0,
     "vlm_pres": 5.0,
+    "vlm_edit": 5.0,
     "strip_rows": 7
   },
   {
@@ -214,6 +220,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.9958,
     "vlm_qual": 5.0,
     "vlm_pres": 5.0,
+    "vlm_edit": 5.0,
     "strip_rows": 7
   },
   {
@@ -245,6 +252,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.427,
     "vlm_qual": 1.25,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "strip_rows": 7
   },
   {
@@ -276,6 +284,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.8611,
     "vlm_qual": 4.5,
     "vlm_pres": 4.0,
+    "vlm_edit": 5.0,
     "strip_rows": 7
   },
   {
@@ -307,6 +316,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.476,
     "vlm_qual": 1.25,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "strip_rows": 7
   },
   {
@@ -338,6 +348,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.4492,
     "vlm_qual": 1.0,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "strip_rows": 7
   },
   {
@@ -369,6 +380,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.4042,
     "vlm_qual": 1.0,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "strip_rows": 7
   },
   {
@@ -400,6 +412,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.9935,
     "vlm_qual": 5.0,
     "vlm_pres": 5.0,
+    "vlm_edit": 5.0,
     "strip_rows": 7
   },
   {
@@ -431,6 +444,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.9985,
     "vlm_qual": 5.0,
     "vlm_pres": 5.0,
+    "vlm_edit": 5.0,
     "strip_rows": 7
   },
   {
@@ -457,6 +471,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9209,
     "vlm_qual": 1.5,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "ms_turn": 1139.0,
     "vram_gib": 24.19,
     "hf_sub": "fibo_20_edit_turbo",
@@ -488,6 +503,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.4956,
     "vlm_qual": 3.75,
     "vlm_pres": 2.5,
+    "vlm_edit": 2.75,
     "ms_turn": 987.0,
     "vram_gib": 24.7,
     "hf_sub": "fibo_20_edit_turbo",
@@ -519,6 +535,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9098,
     "vlm_qual": 2.0,
     "vlm_pres": 1.5,
+    "vlm_edit": 1.5,
     "ms_turn": 985.0,
     "vram_gib": 24.7,
     "hf_sub": "fibo_20_edit_turbo",
@@ -550,6 +567,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9575,
     "vlm_qual": 1.75,
     "vlm_pres": 1.5,
+    "vlm_edit": 1.5,
     "ms_turn": 985.0,
     "vram_gib": 24.7,
     "hf_sub": "fibo_20_edit_turbo",
@@ -581,6 +599,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9277,
     "vlm_qual": 1.5,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "ms_turn": 1163.0,
     "vram_gib": 24.24,
     "hf_sub": "fibo_20_edit_turbo",
@@ -612,6 +631,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.2561,
     "vlm_qual": 5.0,
     "vlm_pres": 5.0,
+    "vlm_edit": 5.0,
     "ms_turn": 1287.0,
     "vram_gib": 24.44,
     "hf_sub": "fibo_20_edit_turbo",
@@ -643,6 +663,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.2045,
     "vlm_qual": 5.0,
     "vlm_pres": 4.0,
+    "vlm_edit": 5.0,
     "ms_turn": 1299.0,
     "vram_gib": 24.49,
     "hf_sub": "fibo_20_edit_turbo",
@@ -674,6 +695,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 1.0041,
     "vlm_qual": 1.25,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "ms_turn": 1951.0,
     "vram_gib": 19.93,
     "hf_sub": "flux3_image_klein",
@@ -705,6 +727,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.8157,
     "vlm_qual": 2.0,
     "vlm_pres": 1.5,
+    "vlm_edit": 1.5,
     "ms_turn": 1982.0,
     "vram_gib": 20.46,
     "hf_sub": "flux3_image_klein",
@@ -736,6 +759,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 1.0105,
     "vlm_qual": 2.5,
     "vlm_pres": 1.5,
+    "vlm_edit": 1.5,
     "ms_turn": 1962.0,
     "vram_gib": 20.46,
     "hf_sub": "flux3_image_klein",
@@ -767,6 +791,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9877,
     "vlm_qual": 1.0,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "ms_turn": 1963.0,
     "vram_gib": 20.46,
     "hf_sub": "flux3_image_klein",
@@ -798,6 +823,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 1.0036,
     "vlm_qual": 1.25,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "ms_turn": 2075.0,
     "vram_gib": 19.93,
     "hf_sub": "flux3_image_klein",
@@ -829,6 +855,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.2395,
     "vlm_qual": 5.0,
     "vlm_pres": 4.25,
+    "vlm_edit": 5.0,
     "ms_turn": 2242.0,
     "vram_gib": 19.93,
     "hf_sub": "flux3_image_klein",
@@ -860,6 +887,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.1782,
     "vlm_qual": 5.0,
     "vlm_pres": 4.75,
+    "vlm_edit": 5.0,
     "ms_turn": 2353.0,
     "vram_gib": 19.93,
     "hf_sub": "flux3_image_klein",
@@ -891,6 +919,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9986,
     "vlm_qual": 1.25,
     "vlm_pres": 1.25,
+    "vlm_edit": 1.25,
     "ms_turn": 3837.0,
     "vram_gib": 32.05,
     "hf_sub": "flux1_kontext_dev",
@@ -922,6 +951,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.4482,
     "vlm_qual": 3.0,
     "vlm_pres": 4.0,
+    "vlm_edit": 4.0,
     "ms_turn": 3418.0,
     "vram_gib": 32.49,
     "hf_sub": "flux1_kontext_dev",
@@ -953,6 +983,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.98,
     "vlm_qual": 1.0,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "ms_turn": 3398.0,
     "vram_gib": 32.49,
     "hf_sub": "flux1_kontext_dev",
@@ -984,6 +1015,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 1.0114,
     "vlm_qual": 1.25,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "ms_turn": 3403.0,
     "vram_gib": 32.49,
     "hf_sub": "flux1_kontext_dev",
@@ -1015,6 +1047,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9453,
     "vlm_qual": 1.25,
     "vlm_pres": 1.5,
+    "vlm_edit": 1.5,
     "ms_turn": 4025.0,
     "vram_gib": 32.1,
     "hf_sub": "flux1_kontext_dev",
@@ -1046,6 +1079,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.4226,
     "vlm_qual": 3.75,
     "vlm_pres": 4.0,
+    "vlm_edit": 4.75,
     "ms_turn": 4160.0,
     "vram_gib": 32.3,
     "hf_sub": "flux1_kontext_dev",
@@ -1077,6 +1111,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.3382,
     "vlm_qual": 5.0,
     "vlm_pres": 4.0,
+    "vlm_edit": 5.0,
     "ms_turn": 4167.0,
     "vram_gib": 32.35,
     "hf_sub": "flux1_kontext_dev",
@@ -1113,6 +1148,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.5581,
     "vlm_qual": 2.25,
     "vlm_pres": 2.25,
+    "vlm_edit": 2.75,
     "strip_rows": 7
   },
   {
@@ -1144,6 +1180,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.5914,
     "vlm_qual": 4.0,
     "vlm_pres": 3.25,
+    "vlm_edit": 4.5,
     "strip_rows": 7
   },
   {
@@ -1175,6 +1212,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.6134,
     "vlm_qual": 3.0,
     "vlm_pres": 2.25,
+    "vlm_edit": 3.0,
     "strip_rows": 7
   },
   {
@@ -1206,6 +1244,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.5699,
     "vlm_qual": 2.5,
     "vlm_pres": 2.0,
+    "vlm_edit": 2.5,
     "strip_rows": 7
   },
   {
@@ -1237,6 +1276,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.4396,
     "vlm_qual": 2.5,
     "vlm_pres": 2.0,
+    "vlm_edit": 2.5,
     "strip_rows": 7
   },
   {
@@ -1268,6 +1308,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.6926,
     "vlm_qual": 4.5,
     "vlm_pres": 3.5,
+    "vlm_edit": 4.75,
     "strip_rows": 7
   },
   {
@@ -1299,6 +1340,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.8047,
     "vlm_qual": 4.5,
     "vlm_pres": 4.0,
+    "vlm_edit": 5.0,
     "strip_rows": 7
   },
   {
@@ -1325,6 +1367,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9965,
     "vlm_qual": 2.25,
     "vlm_pres": 1.5,
+    "vlm_edit": 1.5,
     "ms_turn": 1800.0,
     "vram_gib": 32.2,
     "hf_sub": "qwen_image_21_turbo",
@@ -1356,6 +1399,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.5475,
     "vlm_qual": 3.0,
     "vlm_pres": 2.0,
+    "vlm_edit": 2.0,
     "ms_turn": 1515.0,
     "vram_gib": 32.23,
     "hf_sub": "qwen_image_21_turbo",
@@ -1387,6 +1431,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9652,
     "vlm_qual": 1.75,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "ms_turn": 1630.0,
     "vram_gib": 32.23,
     "hf_sub": "qwen_image_21_turbo",
@@ -1418,6 +1463,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9783,
     "vlm_qual": 1.75,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "ms_turn": 1740.0,
     "vram_gib": 32.23,
     "hf_sub": "qwen_image_21_turbo",
@@ -1449,6 +1495,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9924,
     "vlm_qual": 1.25,
     "vlm_pres": 1.25,
+    "vlm_edit": 1.25,
     "ms_turn": 1794.0,
     "vram_gib": 32.23,
     "hf_sub": "qwen_image_21_turbo",
@@ -1480,6 +1527,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.5915,
     "vlm_qual": 3.75,
     "vlm_pres": 2.75,
+    "vlm_edit": 2.75,
     "ms_turn": 1922.0,
     "vram_gib": 32.2,
     "hf_sub": "qwen_image_21_turbo",
@@ -1511,6 +1559,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.1875,
     "vlm_qual": 4.75,
     "vlm_pres": 3.75,
+    "vlm_edit": 4.25,
     "ms_turn": 1920.0,
     "vram_gib": 32.23,
     "hf_sub": "qwen_image_21_turbo",
@@ -1542,6 +1591,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.966,
     "vlm_qual": 2.75,
     "vlm_pres": 1.75,
+    "vlm_edit": 2.25,
     "ms_turn": 8210.0,
     "vram_gib": 48.42,
     "hf_sub": "joyai_image_edit",
@@ -1573,6 +1623,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": null,
     "vlm_qual": null,
     "vlm_pres": null,
+    "vlm_edit": null,
     "ms_turn": 8210.0,
     "vram_gib": 48.42,
     "hf_sub": "joyai_image_edit",
@@ -1604,6 +1655,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": null,
     "vlm_qual": null,
     "vlm_pres": null,
+    "vlm_edit": null,
     "ms_turn": 8210.0,
     "vram_gib": 48.42,
     "hf_sub": "joyai_image_edit",
@@ -1635,6 +1687,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": null,
     "vlm_qual": null,
     "vlm_pres": null,
+    "vlm_edit": null,
     "ms_turn": 8210.0,
     "vram_gib": 48.42,
     "hf_sub": "joyai_image_edit",
@@ -1666,6 +1719,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 1.0007,
     "vlm_qual": 1.25,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "ms_turn": 8510.0,
     "vram_gib": 48.42,
     "hf_sub": "joyai_image_edit",
@@ -1697,6 +1751,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.3803,
     "vlm_qual": 3.5,
     "vlm_pres": 3.75,
+    "vlm_edit": 4.5,
     "ms_turn": 8248.0,
     "vram_gib": 48.42,
     "hf_sub": "joyai_image_edit",
@@ -1728,6 +1783,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.2164,
     "vlm_qual": 5.0,
     "vlm_pres": 5.0,
+    "vlm_edit": 5.0,
     "ms_turn": 8595.0,
     "vram_gib": 48.48,
     "hf_sub": "joyai_image_edit",
@@ -1764,6 +1820,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.2435,
     "vlm_qual": 3.0,
     "vlm_pres": 2.0,
+    "vlm_edit": 1.5,
     "strip_rows": 7
   },
   {
@@ -1795,6 +1852,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.5717,
     "vlm_qual": 3.0,
     "vlm_pres": 3.25,
+    "vlm_edit": 3.0,
     "strip_rows": 7
   },
   {
@@ -1826,6 +1884,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.2774,
     "vlm_qual": 1.5,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "strip_rows": 7
   },
   {
@@ -1857,6 +1916,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.2685,
     "vlm_qual": 2.0,
     "vlm_pres": 1.5,
+    "vlm_edit": 1.25,
     "strip_rows": 7
   },
   {
@@ -1888,6 +1948,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.3301,
     "vlm_qual": 2.0,
     "vlm_pres": 1.25,
+    "vlm_edit": 1.25,
     "strip_rows": 7
   },
   {
@@ -1919,6 +1980,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.9727,
     "vlm_qual": 5.0,
     "vlm_pres": 4.0,
+    "vlm_edit": 5.0,
     "strip_rows": 7
   },
   {
@@ -1950,6 +2012,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_clip_i": 0.9804,
     "vlm_qual": 5.0,
     "vlm_pres": 4.0,
+    "vlm_edit": 5.0,
     "strip_rows": 7
   },
   {
@@ -1976,6 +2039,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9555,
     "vlm_qual": 2.5,
     "vlm_pres": 1.75,
+    "vlm_edit": 1.25,
     "ms_turn": 626.0,
     "vram_gib": 33.47,
     "hf_sub": "sensenova_u16_8b",
@@ -2007,6 +2071,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9408,
     "vlm_qual": 1.75,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "ms_turn": 620.0,
     "vram_gib": 33.48,
     "hf_sub": "sensenova_u16_8b",
@@ -2038,6 +2103,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9353,
     "vlm_qual": 1.75,
     "vlm_pres": 1.25,
+    "vlm_edit": 1.0,
     "ms_turn": 607.0,
     "vram_gib": 33.48,
     "hf_sub": "sensenova_u16_8b",
@@ -2069,6 +2135,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9631,
     "vlm_qual": 1.75,
     "vlm_pres": 1.25,
+    "vlm_edit": 1.0,
     "ms_turn": 622.0,
     "vram_gib": 33.48,
     "hf_sub": "sensenova_u16_8b",
@@ -2100,6 +2167,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9012,
     "vlm_qual": 1.5,
     "vlm_pres": 1.0,
+    "vlm_edit": 1.0,
     "ms_turn": 620.0,
     "vram_gib": 33.47,
     "hf_sub": "sensenova_u16_8b",
@@ -2131,6 +2199,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.3234,
     "vlm_qual": 4.0,
     "vlm_pres": 4.0,
+    "vlm_edit": 4.75,
     "ms_turn": 684.0,
     "vram_gib": 33.49,
     "hf_sub": "sensenova_u16_8b",
@@ -2162,6 +2231,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.1907,
     "vlm_qual": 5.0,
     "vlm_pres": 4.0,
+    "vlm_edit": 5.0,
     "ms_turn": 681.0,
     "vram_gib": 33.49,
     "hf_sub": "sensenova_u16_8b",
@@ -2193,6 +2263,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.9909,
     "vlm_qual": 2.25,
     "vlm_pres": 1.5,
+    "vlm_edit": 1.5,
     "ms_turn": 57936.0,
     "vram_gib": 38.12,
     "hf_sub": "glm_image",
@@ -2224,6 +2295,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 1.0061,
     "vlm_qual": 1.5,
     "vlm_pres": 1.25,
+    "vlm_edit": 1.25,
     "ms_turn": 58489.0,
     "vram_gib": 38.12,
     "hf_sub": "glm_image",
@@ -2255,6 +2327,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.217,
     "vlm_qual": 5.0,
     "vlm_pres": 4.75,
+    "vlm_edit": 5.0,
     "ms_turn": 58296.0,
     "vram_gib": 40.0,
     "hf_sub": "glm_image",
@@ -2286,6 +2359,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "t200_dino": 0.0875,
     "vlm_qual": 5.0,
     "vlm_pres": 5.0,
+    "vlm_edit": 5.0,
     "ms_turn": 55605.0,
     "vram_gib": 40.0,
     "hf_sub": "glm_image",

@@ -593,7 +593,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
             <th rowspan="2">Backbone &amp; Architecture</th>
             <th rowspan="2">Method</th>
             <th colspan="5">LME-Local-15 (15 Turns, Zero-Shot)</th>
-            <th colspan="7">200-Turn Stress Test (Perceptual, CLIP-I &amp; Qwen3-VL Judge)</th>
+            <th colspan="8">200-Turn Stress Test (Perceptual, CLIP-I &amp; Qwen3-VL Judge)</th>
             <th colspan="2">Efficiency</th>
           </tr>
           <tr>
@@ -607,6 +607,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
             <th class="sortable" data-key="t200_dino" data-dir="asc">T200 DINO ↓<span class="sarr"></span></th>
             <th class="sortable" data-key="vlm_qual" data-dir="desc">VLM Qual ↑<span class="sarr"></span></th>
             <th class="sortable" data-key="vlm_pres" data-dir="desc">VLM Pres ↑<span class="sarr"></span></th>
+            <th class="sortable" data-key="vlm_edit" data-dir="desc">VLM Edit ↑<span class="sarr"></span></th>
             <th class="sortable" data-key="t200_de" data-dir="asc">T200 ΔE ↓<span class="sarr"></span></th>
             <th class="sortable" data-key="t200_psnr" data-dir="desc">T200 PSNR ↑<span class="sarr"></span></th>
             <th class="sortable" data-key="ms_turn" data-dir="asc">ms/turn ↓<span class="sarr"></span></th>
@@ -616,7 +617,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
         <tbody id="lbBody"></tbody>
       </table>
     </div>
-    <p class="note" style="margin-top:12px">All 11 backbones across 4 architecture families are evaluated on pixel-re-encoded turns (512×512; native 1024×1024 for GLM-Image's 32×32 AR token grid) with shared seeds and exclusive-GPU latency. Training-free multi-turn baselines include <b>Emu Edit</b> (CVPR 2024, pixel-space difference masking), <b>VAE-LFA</b> (arXiv 2026, low-frequency latent EMA; pixel-space <code>VAE-LFA*</code> on VAE-free SenseNova), and <b>FreqEdit</b> (CVPR 2026, 2-level Haar DWT high-frequency velocity injection). Because pixel-wise PSNR over-penalizes harmless 1–2 px sub-pixel framing shifts and texture resampling while favoring mild blur, we prioritize perceptual and semantic stability (<b>LPIPS</b>, <b>CLIP-I</b> via ViT-L/14, <b>DINOv2</b>, <b>CIELAB ΔE / |ΔL*|</b>, and local <b>Qwen3-VL-8B-Instruct</b> Quality/Preservation averaged across T50/T100/T150/T200 on a 1–5 scale) while keeping PSNR as a pixel-strict reference.</p>
+    <p class="note" style="margin-top:12px">All 11 backbones across 4 architecture families are evaluated on pixel-re-encoded turns (512×512; native 1024×1024 for GLM-Image's 32×32 AR token grid) with shared seeds and exclusive-GPU latency. Training-free multi-turn baselines include <b>Emu Edit</b> (CVPR 2024, pixel-space difference masking), <b>VAE-LFA</b> (arXiv 2026, low-frequency latent EMA; pixel-space <code>VAE-LFA*</code> on VAE-free SenseNova), and <b>FreqEdit</b> (CVPR 2026, 2-level Haar DWT high-frequency velocity injection). Because pixel-wise PSNR over-penalizes harmless 1–2 px sub-pixel framing shifts and texture resampling while favoring mild blur, we prioritize perceptual and semantic stability (<b>LPIPS</b>, <b>CLIP-I</b> via ViT-L/14, <b>DINOv2</b>, <b>CIELAB ΔE / |ΔL*|</b>, and local <b>Qwen3-VL-8B-Instruct</b> Quality/Preservation/Edit averaged across T50/T100/T150/T200 on a 1–5 scale) while keeping PSNR as a pixel-strict reference.</p>
   </div>
 </div>
 </section>
@@ -1053,13 +1054,14 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
       {k:'t200_dino', dir:'asc', fmt:function(v){ return v.toFixed(4); }},
       {k:'vlm_qual', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
       {k:'vlm_pres', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
+      {k:'vlm_edit', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
       {k:'t200_de', dir:'asc', fmt:function(v){ return v.toFixed(2); }},
       {k:'t200_psnr', dir:'desc', fmt:function(v){ return v.toFixed(2); }},
       {k:'ms_turn', dir:'asc', fmt:function(v){ return Math.round(v).toLocaleString(); }},
       {k:'vram_gib', dir:'asc', fmt:function(v){ return v.toFixed(1); }}
     ];
-    var BEST_DIR = {lme_lpips:'min',lme_de:'min',lme_dL:'min',t15_dino:'min',lme_psnr:'max',t200_lpips:'min',t200_clip_i:'max',t200_dino:'min',vlm_qual:'max',vlm_pres:'max',t200_de:'min',t200_psnr:'max'};
-    var COL_NAMES = {lme_lpips:'LME-15 LPIPS',lme_de:'LME-15 ΔE',lme_dL:'LME-15 |ΔL*|',t15_dino:'T15 DINOv2',lme_psnr:'LME-15 PSNR',t200_lpips:'T200 LPIPS',t200_clip_i:'T200 CLIP-I',t200_dino:'T200 DINOv2',vlm_qual:'VLM Quality (1-5)',vlm_pres:'VLM Preservation (1-5)',t200_de:'T200 ΔE',t200_psnr:'T200 PSNR',ms_turn:'Latency (ms/t)',vram_gib:'Peak VRAM'};
+    var BEST_DIR = {lme_lpips:'min',lme_de:'min',lme_dL:'min',t15_dino:'min',lme_psnr:'max',t200_lpips:'min',t200_clip_i:'max',t200_dino:'min',vlm_qual:'max',vlm_pres:'max',vlm_edit:'max',t200_de:'min',t200_psnr:'max'};
+    var COL_NAMES = {lme_lpips:'LME-15 LPIPS',lme_de:'LME-15 ΔE',lme_dL:'LME-15 |ΔL*|',t15_dino:'T15 DINOv2',lme_psnr:'LME-15 PSNR',t200_lpips:'T200 LPIPS',t200_clip_i:'T200 CLIP-I',t200_dino:'T200 DINOv2',vlm_qual:'VLM Quality (1-5)',vlm_pres:'VLM Preservation (1-5)',vlm_edit:'VLM Edit Adherence (1-5)',t200_de:'T200 ΔE',t200_psnr:'T200 PSNR',ms_turn:'Latency (ms/t)',vram_gib:'Peak VRAM'};
 
     // Group flat rows by backbone preserving canonical family order
     function buildGroups(){
