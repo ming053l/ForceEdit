@@ -558,7 +558,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   <div class="head">
     <p class="eyebrow">05 <b>/</b> Cross-Architecture Universality</p>
     <h2>Architecture-Agnostic <em>Model Zoo Benchmark</em></h2>
-    <p>Side-by-side 4-way ablations (<code>Vanilla</code> / <code>DSF only</code> / <code>PAB only</code> / <code>ForceEdit</code>) across <b>11 open-weight image editors</b> spanning Latent MMDiTs, Dual-Encoder DiTs, and VAE-Free Unified MoTs (512×512, pixel round-trip, shared seeds, exclusive-GPU latency). Methods are grouped per backbone to demonstrate plug-and-play consistency independent of backbone architecture.</p>
+    <p>Side-by-side 4-way ablations (<code>Vanilla</code> / <code>DSF only</code> / <code>PAB only</code> / <code>ForceEdit</code>) across <b>10 open-weight image editors</b> spanning Latent MMDiTs, Dual-Encoder DiTs, and VAE-Free Unified MoTs (512×512, pixel round-trip, shared seeds, exclusive-GPU latency). Methods are grouped per backbone to demonstrate plug-and-play consistency independent of backbone architecture.</p>
   </div>
 
   <div class="card">
@@ -573,10 +573,10 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
         <button type="button" data-lb-fam="dual" aria-pressed="false">Dual-Encoder DiT (4)</button>
         <button type="button" data-lb-fam="vaefree" aria-pressed="false">VAE-Free Unified (2)</button>
       </div>
-      <input class="lb-search" id="lbSearch" type="search" placeholder="Filter backbone (FLUX, Fibo, Qwen, JoyAI, MiniMax...)" aria-label="Filter backbones"/>
+      <input class="lb-search" id="lbSearch" type="search" placeholder="Filter backbone (FLUX, Fibo, Qwen, JoyAI, SenseNova...)" aria-label="Filter backbones"/>
     </div>
     <div class="lb-meta">
-      <span id="lbSummary">Showing 11 backbones (44 rows) grouped by architecture family. Click any metric header to reorder backbone blocks.</span>
+      <span id="lbSummary">Showing 10 backbones (40 rows) grouped by architecture family. Click any metric header to reorder backbone blocks.</span>
       <span><b style="color:#c6011f">Red bold</b> = best method <b>within each backbone</b> · Perceptual &amp; VLM metrics first</span>
     </div>
     <div class="lb-wrap">
@@ -609,7 +609,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
         <tbody id="lbBody"></tbody>
       </table>
     </div>
-    <p class="note" style="margin-top:12px">All 11 backbones (44 rows) are evaluated on 512×512 pixel-re-encoded turns with shared seeds and exclusive-GPU latency. Because pixel-wise PSNR over-penalizes harmless 1–2 px sub-pixel framing shifts and texture resampling while favoring mild blur, we prioritize perceptual and semantic stability (<b>LPIPS</b>, <b>CLIP-I</b> via ViT-L/14, <b>DINOv2</b>, <b>CIELAB ΔE / |ΔL*|</b>, and local <b>Qwen3-VL-8B-Instruct</b> Quality/Preservation averaged across T50/T100/T150/T200 on a 1–5 scale) while keeping PSNR as a pixel-strict reference.</p>
+    <p class="note" style="margin-top:12px">All 10 backbones (40 rows) are evaluated on 512×512 pixel-re-encoded turns with shared seeds and exclusive-GPU latency. Because pixel-wise PSNR over-penalizes harmless 1–2 px sub-pixel framing shifts and texture resampling while favoring mild blur, we prioritize perceptual and semantic stability (<b>LPIPS</b>, <b>CLIP-I</b> via ViT-L/14, <b>DINOv2</b>, <b>CIELAB ΔE / |ΔL*|</b>, and local <b>Qwen3-VL-8B-Instruct</b> Quality/Preservation averaged across T50/T100/T150/T200 on a 1–5 scale) while keeping PSNR as a pixel-strict reference.</p>
   </div>
 </div>
 </section>
