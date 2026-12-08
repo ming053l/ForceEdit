@@ -1597,7 +1597,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "hf_sub": "joyai_image_edit",
     "hf_base": "https://huggingface.co/jdopensource/JoyAI-Image-Edit-Diffusers",
     "strip": "assets/stress/stress200_joyai_image_edit.jpg",
-    "strip_rows": 4
+    "strip_rows": 7
   },
   {
     "family": "dual",
@@ -1615,21 +1615,21 @@ window.FORCEEDIT_LEADERBOARD = [
     "lme_de": 2.75,
     "lme_dL": 1.23,
     "t15_dino": 0.4095,
-    "t100_psnr": null,
-    "t200_psnr": null,
-    "t200_lpips": null,
-    "t200_clip_i": null,
-    "t200_de": null,
-    "t200_dino": null,
-    "vlm_qual": null,
-    "vlm_pres": null,
-    "vlm_edit": null,
+    "t100_psnr": 14.06,
+    "t200_psnr": 12.6,
+    "t200_lpips": 0.3062,
+    "t200_clip_i": 0.6051,
+    "t200_de": 16.65,
+    "t200_dino": 0.6557,
+    "vlm_qual": 3.0,
+    "vlm_pres": 2.75,
+    "vlm_edit": 3.75,
     "ms_turn": 8210.0,
     "vram_gib": 48.42,
     "hf_sub": "joyai_image_edit",
     "hf_base": "https://huggingface.co/jdopensource/JoyAI-Image-Edit-Diffusers",
     "strip": "assets/stress/stress200_joyai_image_edit.jpg",
-    "strip_rows": 4
+    "strip_rows": 7
   },
   {
     "family": "dual",
@@ -1647,21 +1647,21 @@ window.FORCEEDIT_LEADERBOARD = [
     "lme_de": 6.35,
     "lme_dL": 1.11,
     "t15_dino": 0.4638,
-    "t100_psnr": null,
-    "t200_psnr": null,
-    "t200_lpips": null,
-    "t200_clip_i": null,
-    "t200_de": null,
-    "t200_dino": null,
-    "vlm_qual": null,
-    "vlm_pres": null,
-    "vlm_edit": null,
+    "t100_psnr": 10.17,
+    "t200_psnr": 6.01,
+    "t200_lpips": 0.6811,
+    "t200_clip_i": 0.2975,
+    "t200_de": 64.12,
+    "t200_dino": 0.9269,
+    "vlm_qual": 2.25,
+    "vlm_pres": 1.25,
+    "vlm_edit": 1.25,
     "ms_turn": 8210.0,
     "vram_gib": 48.42,
     "hf_sub": "joyai_image_edit",
     "hf_base": "https://huggingface.co/jdopensource/JoyAI-Image-Edit-Diffusers",
     "strip": "assets/stress/stress200_joyai_image_edit.jpg",
-    "strip_rows": 4
+    "strip_rows": 7
   },
   {
     "family": "dual",
@@ -1679,21 +1679,21 @@ window.FORCEEDIT_LEADERBOARD = [
     "lme_de": 5.37,
     "lme_dL": 2.13,
     "t15_dino": 0.4625,
-    "t100_psnr": null,
-    "t200_psnr": null,
-    "t200_lpips": null,
-    "t200_clip_i": null,
-    "t200_de": null,
-    "t200_dino": null,
-    "vlm_qual": null,
-    "vlm_pres": null,
-    "vlm_edit": null,
+    "t100_psnr": 6.91,
+    "t200_psnr": 3.69,
+    "t200_lpips": 0.6213,
+    "t200_clip_i": 0.3387,
+    "t200_de": 58.43,
+    "t200_dino": 0.9423,
+    "vlm_qual": 2.25,
+    "vlm_pres": 1.25,
+    "vlm_edit": 1.5,
     "ms_turn": 8210.0,
     "vram_gib": 48.42,
     "hf_sub": "joyai_image_edit",
     "hf_base": "https://huggingface.co/jdopensource/JoyAI-Image-Edit-Diffusers",
     "strip": "assets/stress/stress200_joyai_image_edit.jpg",
-    "strip_rows": 4
+    "strip_rows": 7
   },
   {
     "family": "dual",
@@ -1725,7 +1725,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "hf_sub": "joyai_image_edit",
     "hf_base": "https://huggingface.co/jdopensource/JoyAI-Image-Edit-Diffusers",
     "strip": "assets/stress/stress200_joyai_image_edit.jpg",
-    "strip_rows": 4
+    "strip_rows": 7
   },
   {
     "family": "dual",
@@ -1757,7 +1757,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "hf_sub": "joyai_image_edit",
     "hf_base": "https://huggingface.co/jdopensource/JoyAI-Image-Edit-Diffusers",
     "strip": "assets/stress/stress200_joyai_image_edit.jpg",
-    "strip_rows": 4
+    "strip_rows": 7
   },
   {
     "family": "dual",
@@ -1789,7 +1789,7 @@ window.FORCEEDIT_LEADERBOARD = [
     "hf_sub": "joyai_image_edit",
     "hf_base": "https://huggingface.co/jdopensource/JoyAI-Image-Edit-Diffusers",
     "strip": "assets/stress/stress200_joyai_image_edit.jpg",
-    "strip_rows": 4
+    "strip_rows": 7
   },
   {
     "family": "vaefree",
