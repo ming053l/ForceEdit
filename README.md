@@ -197,7 +197,7 @@ Full side-by-side 7-method comparisons (`Vanilla`, training-free baselines `Emu 
 
 #### 200-Turn Stress Test vs. Training-Free Baselines (`Emu Edit`, `VAE-LFA`, `FreqEdit`)
 
-Across every completed backbone (9/11 complete; `JoyAI-Image-Edit` and `GLM-Image` 200-turn baselines finalizing), training-free filters collapse or severely degrade over 200 turns while **ForceEdit** preserves identity and photorealism (`VAE-LFA*` denotes pixel-space EMA on VAE-free SenseNova):
+Across every completed backbone (10/11 complete; `GLM-Image` 200-turn baselines finalizing), training-free filters collapse or severely degrade over 200 turns while **ForceEdit** preserves identity and photorealism (`VAE-LFA*` denotes pixel-space EMA on VAE-free SenseNova):
 
 | Backbone | Emu Edit (LPIPS ↓ / CLIP-I ↑ / VLM Q) | VAE-LFA (LPIPS ↓ / CLIP-I ↑ / VLM Q) | FreqEdit (LPIPS ↓ / CLIP-I ↑ / VLM Q) | **ForceEdit (Ours)** (LPIPS ↓ / CLIP-I ↑ / VLM Q) |
 |---|---|---|---|---|
@@ -208,6 +208,7 @@ Across every completed backbone (9/11 complete; `JoyAI-Image-Edit` and `GLM-Imag
 | `FLUX.1-Kontext-dev` | 0.3513 / 0.8352 / 3.00 | 0.8074 / 0.4750 / 1.00 | 0.6456 / 0.3667 / 1.25 | **0.3415 / 0.8676 / 5.00** |
 | `Qwen-Image-Edit-2511` | 0.5483 / 0.5914 / 4.00 | 0.6081 / 0.6134 / 3.00 | 0.6099 / 0.5699 / 2.50 | **0.4079 / 0.8047 / 4.50** |
 | `Qwen-Image-2.1-Turbo` | 0.3914 / 0.4624 / 3.00 | 0.7654 / 0.4830 / 1.75 | 0.7802 / 0.4188 / 1.75 | **0.0956 / 0.8854 / 4.75** |
+| `JoyAI-Image-Edit` | 0.3062 / 0.6051 / 3.00 | 0.6811 / 0.2975 / 2.25 | 0.6213 / 0.3387 / 2.25 | **0.0003 / 0.9956 / 5.00** |
 | `SenseNova-U1.5-8B-MoT` | 0.2249 / 0.5717 / 3.00 | 0.8121 / 0.2774 / 1.50 | 0.8318 / 0.2685 / 2.00 | **0.0235 / 0.9804 / 5.00** |
 | `SenseNova-U1.6-8B-MoT` | 0.4547 / 0.3563 / 1.75 | 0.7552 / 0.4440 / 1.75 | 0.7736 / 0.4476 / 1.75 | **0.0634 / 0.9618 / 5.00** |
 
