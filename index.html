@@ -227,9 +227,11 @@ table#lbTable{width:100%;border-collapse:collapse;font-size:13px;font-variant-nu
 .fam-pill.latent{background:color-mix(in srgb,#2563eb 14%,transparent);color:#1d4ed8}
 .fam-pill.dual{background:color-mix(in srgb,#d97706 15%,transparent);color:#b45309}
 .fam-pill.vaefree{background:color-mix(in srgb,#7c3aed 14%,transparent);color:#6d28d9}
+.fam-pill.ardit{background:color-mix(in srgb,#059669 14%,transparent);color:#047857}
 :root[data-theme=dark] .fam-pill.latent{color:#93c5fd}
 :root[data-theme=dark] .fam-pill.dual{color:#fcd34d}
 :root[data-theme=dark] .fam-pill.vaefree{color:#c4b5fd}
+:root[data-theme=dark] .fam-pill.ardit{color:#6ee7b7}
 .m-sub{display:block;font-size:11px;color:var(--muted);margin-top:2px;line-height:1.35}
 .bb-acts{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .m-tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:650;line-height:1.4}
@@ -558,7 +560,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   <div class="head">
     <p class="eyebrow">05 <b>/</b> Cross-Architecture Universality</p>
     <h2>Architecture-Agnostic <em>Model Zoo Benchmark</em></h2>
-    <p>Side-by-side 4-way ablations (<code>Vanilla</code> / <code>DSF only</code> / <code>PAB only</code> / <code>ForceEdit</code>) across <b>10 open-weight image editors</b> spanning Latent MMDiTs, Dual-Encoder DiTs, and VAE-Free Unified MoTs (512×512, pixel round-trip, shared seeds, exclusive-GPU latency). Methods are grouped per backbone to demonstrate plug-and-play consistency independent of backbone architecture.</p>
+    <p>Side-by-side 4-way ablations (<code>Vanilla</code> / <code>DSF only</code> / <code>PAB only</code> / <code>ForceEdit</code>) across <b>11 open-weight image editors</b> spanning <b>four distinct architecture families</b>: Latent MMDiTs, Dual-Encoder DiTs, VAE-Free Unified MoTs, and Hybrid AR + DiT (pixel round-trip, shared seeds, exclusive-GPU latency). Methods are grouped per backbone to demonstrate plug-and-play consistency independent of backbone architecture.</p>
   </div>
 
   <div class="card">
@@ -570,13 +572,14 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
       <div class="seg" role="group" aria-label="Filter by architecture family">
         <button type="button" data-lb-fam="all" aria-pressed="true">All Architectures (11)</button>
         <button type="button" data-lb-fam="latent" aria-pressed="false">Latent DiT / MMDiT (5)</button>
-        <button type="button" data-lb-fam="dual" aria-pressed="false">Dual-Encoder DiT (4)</button>
+        <button type="button" data-lb-fam="dual" aria-pressed="false">Dual-Encoder DiT (3)</button>
         <button type="button" data-lb-fam="vaefree" aria-pressed="false">VAE-Free Unified (2)</button>
+        <button type="button" data-lb-fam="ardit" aria-pressed="false">Hybrid AR + DiT (1)</button>
       </div>
-      <input class="lb-search" id="lbSearch" type="search" placeholder="Filter backbone (FLUX, Fibo, Qwen, JoyAI, SenseNova...)" aria-label="Filter backbones"/>
+      <input class="lb-search" id="lbSearch" type="search" placeholder="Filter backbone (FLUX, Fibo, Qwen, JoyAI, GLM...)" aria-label="Filter backbones"/>
     </div>
     <div class="lb-meta">
-      <span id="lbSummary">Showing 10 backbones (40 rows) grouped by architecture family. Click any metric header to reorder backbone blocks.</span>
+      <span id="lbSummary">Showing 11 backbones (44 rows) grouped by architecture family. Click any metric header to reorder backbone blocks.</span>
       <span><b style="color:#c6011f">Red bold</b> = best method <b>within each backbone</b> · Perceptual &amp; VLM metrics first</span>
     </div>
     <div class="lb-wrap">
@@ -609,7 +612,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
         <tbody id="lbBody"></tbody>
       </table>
     </div>
-    <p class="note" style="margin-top:12px">All 10 backbones (40 rows) are evaluated on 512×512 pixel-re-encoded turns with shared seeds and exclusive-GPU latency. Because pixel-wise PSNR over-penalizes harmless 1–2 px sub-pixel framing shifts and texture resampling while favoring mild blur, we prioritize perceptual and semantic stability (<b>LPIPS</b>, <b>CLIP-I</b> via ViT-L/14, <b>DINOv2</b>, <b>CIELAB ΔE / |ΔL*|</b>, and local <b>Qwen3-VL-8B-Instruct</b> Quality/Preservation averaged across T50/T100/T150/T200 on a 1–5 scale) while keeping PSNR as a pixel-strict reference.</p>
+    <p class="note" style="margin-top:12px">All 11 backbones (44 rows across 4 architecture families) are evaluated on pixel-re-encoded turns (512×512; native 1024×1024 for GLM-Image's 32×32 AR token grid) with shared seeds and exclusive-GPU latency. Because pixel-wise PSNR over-penalizes harmless 1–2 px sub-pixel framing shifts and texture resampling while favoring mild blur, we prioritize perceptual and semantic stability (<b>LPIPS</b>, <b>CLIP-I</b> via ViT-L/14, <b>DINOv2</b>, <b>CIELAB ΔE / |ΔL*|</b>, and local <b>Qwen3-VL-8B-Instruct</b> Quality/Preservation averaged across T50/T100/T150/T200 on a 1–5 scale) while keeping PSNR as a pixel-strict reference.</p>
   </div>
 </div>
 </section>
@@ -1141,7 +1144,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 
       var sumEl = $('#lbSummary');
       if(sumEl){
-        var ordTxt = sk ? ('Backbone blocks ordered by ForceEdit '+(COL_NAMES[sk]||sk)+' ('+(state.sortDir==='desc'?'high → low':'low → high')+')') : 'Grouped by architecture family (Latent DiT · Dual-Encoder DiT · VAE-Free MoT)';
+        var ordTxt = sk ? ('Backbone blocks ordered by ForceEdit '+(COL_NAMES[sk]||sk)+' ('+(state.sortDir==='desc'?'high → low':'low → high')+')') : 'Grouped by architecture family (Latent DiT · Dual-Encoder DiT · VAE-Free MoT · Hybrid AR + DiT)';
         sumEl.textContent = 'Showing '+groups.length+' backbones ('+totalRows+' rows) · '+ordTxt+'.';
       }
     }
