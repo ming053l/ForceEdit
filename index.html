@@ -378,9 +378,9 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
           <button class="pause" id="heroPause" type="button" aria-label="Pause header animation">❚❚</button>
         </div>
         <div class="hcap">
-          <div class="k" id="capK">5 Portraits · Multi-Method Reel (24 s)</div>
-          <div class="t" id="capT">30-turn Tram, Dusk Street, Crosswalk, Cafe &amp; Vinyl Shop</div>
-          <div class="d" id="capD">Vanilla, Source ref., Emu Edit, VAE-LFA, FreqEdit, and ConsLoRA vs. ForceEdit under pixel-space re-encoding.</div>
+          <div class="k" id="capK">1,000 Consecutive Active Edits · Vanilla vs. ForceEdit</div>
+          <div class="t" id="capT">5-Act Stylized Anime Story (0 Keep Turns · FLUX.2-klein-9B)</div>
+          <div class="d" id="capD">Every turn executes a real semantic edit under pixel-space re-encoding: Vanilla collapses into deep-fried artifacts and frame drift, while ForceEdit preserves linework, room paneling, and character identity through Turn 1,000.</div>
         </div>
       </div>
     </div>
@@ -401,6 +401,20 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   <span>4–8 steps · 0.78–1.30 s per turn</span>
   <span>Latent, dual-encoder &amp; VAE-free backbones</span>
 </div></div>
+
+<section id="story1000" style="padding:52px 0 42px">
+<div class="wrap">
+  <div class="head" style="margin-bottom:24px">
+    <p class="eyebrow">Featured Showcase <b>/</b> 1,000 Consecutive Active Edits</p>
+    <h2>1,000 real edits in a row, <em>zero keep turns</em></h2>
+    <p>Across five causally linked narrative acts on <b>FLUX.2-klein-9B</b> (768×768, every turn pixel-re-encoded with zero hold turns), <b>Vanilla</b> burns out by Turn 100 and drifts off-frame by Turn 1,000 (Wall ΔE 53.9), whereas <b>ForceEdit</b> preserves the paneled wall, floorboards, hat geometry, ruby eyes, and crisp anime linework through Turn 1,000.</p>
+  </div>
+  <div class="card" style="padding:14px">
+    <img src="assets/hero/witch_1000t_strip.jpg" alt="1,000 consecutive active edits comparing Vanilla FLUX.2-klein-9B (top) vs. ForceEdit (bottom) at Turns 0, 200, 400, 600, 800, and 1,000" style="width:100%;height:auto;border-radius:10px;border:1px solid var(--line)" loading="eager"/>
+    <p class="note" style="margin-top:10px;text-align:center">Milestones at <b>T0, T200, T400, T600, T800, and T1,000</b> (top: Vanilla FLUX.2-klein-9B; bottom: ForceEdit). Watch the full live 1,000-turn progression in the hero player above, or drag-compare Turn 1,000 below.</p>
+  </div>
+</div>
+</section>
 
 <section id="motivation">
 <div class="wrap">
@@ -444,9 +458,9 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
     <p>Drag the divider on any card. Left shows the unstabilized base editor after 10–30 sequential pixel-space re-encoded turns; right shows <b>ForceEdit</b> at matched step count and near-vanilla speed.</p>
   </div>
   <div class="chips" role="group" aria-label="Filter comparisons by benchmark">
-    <button type="button" data-filter="all" aria-pressed="true">All (12)</button>
+    <button type="button" data-filter="all" aria-pressed="true">All (13)</button>
     <button type="button" data-filter="lme" aria-pressed="false">LME-Local-15</button>
-    <button type="button" data-filter="stress30" aria-pressed="false">30-Turn Stress</button>
+    <button type="button" data-filter="stress30" aria-pressed="false">Long-Horizon</button>
     <button type="button" data-filter="backbones" aria-pressed="false">Cross-Backbone</button>
     <button type="button" data-filter="addpreserve" aria-pressed="false">Add &amp; Preserve</button>
   </div>
@@ -807,6 +821,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 
   // Hero video carousel
   var HERO = [
+    {id:'witch_1000t', tab:'1,000 Active Edits (24s)', k:'1,000 Consecutive Active Edits · Vanilla vs. ForceEdit', t:'5-Act Stylized Anime Story (0 Keep Turns · FLUX.2-klein-9B)', d:'Every turn executes a real semantic edit under pixel-space re-encoding: Vanilla collapses into severe color burnout and frame drift, while ForceEdit preserves linework, room paneling, and character identity through Turn 1,000.'},
     {id:'portraits_24s', tab:'4-Portrait Reel (18s)', k:'Multi-Turn Portraits · Vanilla vs. ForceEdit', t:'Tram (30 turns), Street Dusk, Crosswalk & Wooden Cafe', d:'Side-by-side pixel-space re-encoded progression: Vanilla FLUX.2-klein-4B drifts severely while ForceEdit stays photorealistic.'},
     {id:'elephant_15t', tab:'15-Turn Wildlife', k:'LME-Local-15 · FLUX.2-klein-4B', t:'Natural colors across 15 sequential turns', d:'Repeated pixel re-encoding and teacher bias push Vanilla into neon magenta, whereas ForceEdit preserves natural savanna lighting.'},
     {id:'deletion_srcref', tab:'Deletion Permanence', k:'State-Level Conflict · Source Ref. vs. PAB', t:'Removed objects stay permanently gone', d:'Static source conditioning resurrects the deleted mug and cactus by Turn 3; ForceEdit commits each edit once to its progressive anchor.'},
@@ -855,6 +870,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
     r.addEventListener('input', set); set();
   }
   var CMP = [
+    ['witch1000','stress30','1,000 Active Edits (Anime Story)','Turn 1,000 · 0 keep turns · FLUX.2-klein-9B','Vanilla T1000','ForceEdit T1000'],
     ['lme_elephant','lme','Wildlife (Elephant)','LME-Local-15 · Turn 15 · FLUX.2-klein-4B','Vanilla','ForceEdit'],
     ['lme_portrait','lme','Portrait','LME-Local-15 · Turn 15 · FLUX.2-klein-4B','Vanilla','ForceEdit'],
     ['lme_interior','lme','Living Room Interior','LME-Local-15 · Turn 15 · FLUX.2-klein-4B','Vanilla','ForceEdit'],
