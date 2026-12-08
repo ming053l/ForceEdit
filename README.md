@@ -173,9 +173,9 @@ On **10-Turn Add & Preserve** (100 images × 10 cumulative edits), ForceEdit hol
 
 ---
 
-### Architecture-Agnostic Model Zoo (11 Backbones Across 4 Architecture Families, 4-Way Ablations & 200-Turn Stress Verified)
+### Architecture-Agnostic Model Zoo (11 Backbones Across 4 Architecture Families, 7-Method Comparison & 200-Turn Stress Verified)
 
-Full side-by-side 4-way ablations (`Vanilla` / `DSF only` / `PAB only` / `ForceEdit`), exclusive-GPU timings, and 200-turn visual strips across all 11 open-weight editors spanning **Latent DiT/MMDiT**, **Dual-Encoder DiT**, **VAE-Free Unified MoT**, and **Hybrid AR + DiT** are live on the [ForceEdit Interactive Model Zoo Benchmark](https://ming053l.github.io/ForceEdit/#leaderboard) and [Hugging Face Hub (`ming0531/ForceEdit`)](https://huggingface.co/ming0531/ForceEdit). Because pixel-wise PSNR over-penalizes harmless 1–2 px sub-pixel framing shifts over 200 turns, we report **LPIPS ↓**, **CLIP-I ↑** (ViT-L/14), **DINOv2 ↓**, and local **Qwen3-VL-8B-Instruct Quality / Preservation (1–5)** alongside PSNR.
+Full side-by-side 7-method comparisons (`Vanilla`, training-free baselines `Emu Edit` / `VAE-LFA` / `FreqEdit`, ablations `DSF only` / `PAB only`, and `ForceEdit`), exclusive-GPU timings, and 200-turn 7-row visual strips across all 11 open-weight editors spanning **Latent DiT/MMDiT**, **Dual-Encoder DiT**, **VAE-Free Unified MoT**, and **Hybrid AR + DiT** are live on the [ForceEdit Interactive Model Zoo Benchmark](https://ming053l.github.io/ForceEdit/#leaderboard) and [Hugging Face Hub (`ming0531/ForceEdit`)](https://huggingface.co/ming0531/ForceEdit). Because pixel-wise PSNR over-penalizes harmless 1–2 px sub-pixel framing shifts over 200 turns, we report **LPIPS ↓**, **CLIP-I ↑** (ViT-L/14), **DINOv2 ↓**, and local **Qwen3-VL-8B-Instruct Quality / Preservation (1–5)** alongside PSNR.
 
 | Architecture & Base Model | Steps | LME-15 LPIPS ↓ (Van → FE) | LME-15 PSNR ↑ (Van → FE) | T200 LPIPS ↓ (Van → FE) | T200 CLIP-I ↑ (Van → FE) | T200 DINO ↓ (Van → FE) | VLM Qual/Pres ↑ (FE) | Exclusive Latency (FE) | HF LoRA |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
@@ -194,6 +194,22 @@ Full side-by-side 4-way ablations (`Vanilla` / `DSF only` / `PAB only` / `ForceE
 | [`SenseNova-U1.6-8B-MoT`](https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT) | 8 | 0.1118 → **0.0079** | 21.92 → **39.62** | 0.7615 → **0.0634** | 0.4457 → **0.9618** | 0.9555 → **0.1907** | **5.00 / 4.00** | 681 ms · 33.5 GiB | [`sensenova_u16_8b/`](https://huggingface.co/ming0531/ForceEdit/tree/main/sensenova_u16_8b) |
 | **Hybrid AR + DiT** | | | | | | | | | |
 | [`GLM-Image`](https://huggingface.co/zai-org/GLM-Image) (9B AR+7B DiT, 1024px) | 16 | 0.2045 → **0.1085** | 21.94 → **34.17** | 0.7024 → **0.0024** | 0.3932 → **0.9969** | 0.9909 → **0.0875** | **5.00 / 5.00** | 55605 ms · 40.0 GiB | [`glm_image/`](https://huggingface.co/ming0531/ForceEdit/tree/main/glm_image) |
+
+#### 200-Turn Stress Test vs. Training-Free Baselines (`Emu Edit`, `VAE-LFA`, `FreqEdit`)
+
+Across every completed backbone (9/11 complete; `JoyAI-Image-Edit` and `GLM-Image` 200-turn baselines finalizing), training-free filters collapse or severely degrade over 200 turns while **ForceEdit** preserves identity and photorealism (`VAE-LFA*` denotes pixel-space EMA on VAE-free SenseNova):
+
+| Backbone | Emu Edit (LPIPS ↓ / CLIP-I ↑ / VLM Q) | VAE-LFA (LPIPS ↓ / CLIP-I ↑ / VLM Q) | FreqEdit (LPIPS ↓ / CLIP-I ↑ / VLM Q) | **ForceEdit (Ours)** (LPIPS ↓ / CLIP-I ↑ / VLM Q) |
+|---|---|---|---|---|
+| `FLUX.2-klein-4B` | 0.2798 / 0.6621 / 3.75 | 0.8211 / 0.4352 / 1.25 | 0.5201 / 0.4294 / 1.00 | **0.0008 / 0.9958 / 5.00** |
+| `FLUX.2-klein-9B` | 0.1283 / 0.8611 / 4.50 | 0.5905 / 0.4760 / 1.25 | 0.5102 / 0.4492 / 1.00 | **0.0004 / 0.9985 / 5.00** |
+| `Fibo-2.0-edit-turbo` | 0.3679 / 0.6141 / 3.75 | 0.7216 / 0.4411 / 2.00 | 0.7586 / 0.4121 / 1.75 | **0.0005 / 0.9976 / 5.00** |
+| `flux-3-image-klein` | 0.4618 / 0.5478 / 2.00 | 1.0814 / 0.4297 / 2.50 | 0.9982 / 0.3776 / 1.00 | **0.1082 / 0.8962 / 5.00** |
+| `FLUX.1-Kontext-dev` | 0.3513 / 0.8352 / 3.00 | 0.8074 / 0.4750 / 1.00 | 0.6456 / 0.3667 / 1.25 | **0.3415 / 0.8676 / 5.00** |
+| `Qwen-Image-Edit-2511` | 0.5483 / 0.5914 / 4.00 | 0.6081 / 0.6134 / 3.00 | 0.6099 / 0.5699 / 2.50 | **0.4079 / 0.8047 / 4.50** |
+| `Qwen-Image-2.1-Turbo` | 0.3914 / 0.4624 / 3.00 | 0.7654 / 0.4830 / 1.75 | 0.7802 / 0.4188 / 1.75 | **0.0956 / 0.8854 / 4.75** |
+| `SenseNova-U1.5-8B-MoT` | 0.2249 / 0.5717 / 3.00 | 0.8121 / 0.2774 / 1.50 | 0.8318 / 0.2685 / 2.00 | **0.0235 / 0.9804 / 5.00** |
+| `SenseNova-U1.6-8B-MoT` | 0.4547 / 0.3563 / 1.75 | 0.7552 / 0.4440 / 1.75 | 0.7736 / 0.4476 / 1.75 | **0.0634 / 0.9618 / 5.00** |
 
 ---
 
