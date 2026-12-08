@@ -197,7 +197,7 @@ Full side-by-side 7-method comparisons (`Vanilla`, training-free baselines `Emu 
 
 #### 200-Turn Stress Test vs. Training-Free Baselines (`Emu Edit`, `VAE-LFA`, `FreqEdit`)
 
-Across every completed backbone (10/11 complete; `GLM-Image` 200-turn baselines finalizing), training-free filters collapse or severely degrade over 200 turns while **ForceEdit** preserves identity and photorealism (`VAE-LFA*` denotes pixel-space EMA on VAE-free SenseNova):
+Across all 11 open-weight backbones (4 architecture families), training-free filters collapse or severely degrade over 200 turns while **ForceEdit** preserves identity and photorealism (`VAE-LFA*` denotes pixel-space EMA on VAE-free SenseNova):
 
 | Backbone | Emu Edit (LPIPS ↓ / CLIP-I ↑ / VLM Q) | VAE-LFA (LPIPS ↓ / CLIP-I ↑ / VLM Q) | FreqEdit (LPIPS ↓ / CLIP-I ↑ / VLM Q) | **ForceEdit (Ours)** (LPIPS ↓ / CLIP-I ↑ / VLM Q) |
 |---|---|---|---|---|
@@ -211,6 +211,7 @@ Across every completed backbone (10/11 complete; `GLM-Image` 200-turn baselines 
 | `JoyAI-Image-Edit` | 0.3062 / 0.6051 / 3.00 | 0.6811 / 0.2975 / 2.25 | 0.6213 / 0.3387 / 2.25 | **0.0003 / 0.9956 / 5.00** |
 | `SenseNova-U1.5-8B-MoT` | 0.2249 / 0.5717 / 3.00 | 0.8121 / 0.2774 / 1.50 | 0.8318 / 0.2685 / 2.00 | **0.0235 / 0.9804 / 5.00** |
 | `SenseNova-U1.6-8B-MoT` | 0.4547 / 0.3563 / 1.75 | 0.7552 / 0.4440 / 1.75 | 0.7736 / 0.4476 / 1.75 | **0.0634 / 0.9618 / 5.00** |
+| `GLM-Image` | 0.5687 / 0.6672 / 3.25 | 0.8916 / 0.3870 / 1.75 | 0.8950 / 0.4682 / 2.75 | **0.0024 / 0.9969 / 5.00** |
 
 ---
 
