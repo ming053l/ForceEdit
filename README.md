@@ -160,7 +160,7 @@ Viewing multi-turn editing as an autoregressive process reveals two orthogonal f
 
 ## Quantitative Highlights
 
-Zero-shot evaluation across four architectures (`512×512`, pixel-space re-encoding) on **LME-Local-15** (15 turns, 10 categories) and **10-Turn Add & Preserve** (100 images × 10 cumulative edits):
+Zero-shot evaluation across our four core backbones (`512×512`, pixel-space re-encoding) on **LME-Local-15** (15 turns, 10 categories) and **10-Turn Add & Preserve** (100 images × 10 cumulative edits):
 
 | Backbone | Method | Steps | LME PSNR ↑ | LME LPIPS ↓ | LME ΔE ↓ | T15 DINO ↓ | DRS ↑ | Per-Turn Latency |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
