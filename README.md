@@ -26,8 +26,14 @@
   <img src="docs/witch_1000t_strip.jpg" width="920" alt="1,000 consecutive active edits on FLUX.2-klein-9B comparing Vanilla vs. ForceEdit from Turn 0 to Turn 1,000">
 </p>
 <p align="center">
-  <sub><b>1,000 consecutive active edits (0 keep turns, 768x768 pixel-space re-encoding on FLUX.2-klein-9B):</b> Across five causally linked narrative acts, Vanilla burns out by Turn 100 and drifts off-frame by Turn 1,000 (Wall ΔE 53.9), whereas <b>ForceEdit</b> preserves the paneled wall, wooden floorboards, hat geometry, and crisp anime linework through Turn 1,000. Watch the live 1,000-turn hero reel on the <a href="https://ming053l.github.io/ForceEdit/">project page</a>.</sub>
+  <sub><b>1,000 consecutive active edits (0 keep turns, 768x768 pixel-space re-encoding on FLUX.2-klein-9B):</b> Across five causally linked narrative acts, Vanilla (Wall ΔE 53.9), Emu Edit (32.8), VAE-LFA (43.6), FreqEdit (45.2), and DSF only (44.3) burn out or crop the hat top by Turn 1,000, whereas training-free PAB only (23.9) and full <b>ForceEdit (20.1)</b> preserve room paneling, wooden floorboards, hat geometry, and crisp anime linework through Turn 1,000. Watch the live 1,000-turn hero reel and 6-method grid video on the <a href="https://ming053l.github.io/ForceEdit/">project page</a>.</sub>
 </p>
+<details>
+<summary><b>Click to expand all 7 methods across 1,000 consecutive active edits (T0 -> T1,000)</b></summary>
+<p align="center">
+  <img src="docs/witch_1000t_7method_strip.jpg" width="920" alt="7-method comparison across 1,000 consecutive active edits on FLUX.2-klein-9B">
+</p>
+</details>
 
 <p align="center">
   <img src="docs/teaser_30turn.gif" width="900" alt="30-turn multi-edit progression on FLUX.2-klein-4B comparing Vanilla, Source conditioning, Emu Edit, and ForceEdit">
