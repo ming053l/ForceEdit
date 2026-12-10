@@ -461,6 +461,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
           <li><b>Static source conditioning fights edits.</b> Feeding the source image back into attention halts background drift, yet pulls edited regions back toward the source, resurrecting deleted objects by Turn 3 and stalling global edits.</li>
           <li><b>Post-hoc filters break under complex edits.</b> Pixel copying (Emu Edit) leaves halos and over-saturated edits; global latent EMA (VAE-LFA) washes out intended colors; high-frequency wavelet injection (FreqEdit) misses low-frequency color casts.</li>
           <li><b>Rollout tuning &amp; video priors are slow and unanchored.</b> MT-OPSD (30 steps), TailSteer (50 steps), and 10M-video VINCIE-3B (50 steps) run 5.4–22× slower while leaving teacher bias unremoved or compounding re-encoded history.</li>
+          <li><b>Sparse-token routing cannot replace debiasing or clean anchoring.</b> Sparse edit-map editors (SpotEdit, Revelio) accelerate edits by skipping untouched tokens, yet copying untouched tokens across pixel-space re-encoding freezes and stacks per-turn VAE shifts; even inside closed latent-only loops, uncalibrated foreground operator bias still burns out edited regions over long active chains.</li>
         </ul>
       </div>
     </div>
@@ -472,6 +473,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
           <li><b>Progressive Anchor Blending (PAB) stabilizes the state.</b> Initializes an evolving progressive anchor at clean <i>z</i><sub>0</sub>, blends it into the single conditioning state <em>before</em> denoising at O(1) token cost, commits each local edit via a drift-invariant mask, and resets cleanly on global edits.</li>
           <li><b>Zero inference overhead for DSF, training-free option for PAB.</b> The trained LoRA merges directly into the base weights (0.78–1.30 s/turn with O(1) VRAM), and PAB also works standalone as a training-free drop-in wrapper.</li>
           <li><b>Backbone-agnostic across four architecture families (11 editors).</b> Leaves transformer attention untouched, transferring seamlessly across latent MMDiTs (FLUX.2-klein, Fibo-2.0, flux-3, Kontext), dual-encoder editors (Qwen-Image, JoyAI), VAE-free MoT models (SenseNova-U1.5/U1.6), and hybrid AR+DiT editors (GLM-Image).</li>
+          <li><b>Composable with sparse acceleration &amp; zero-shot 3D video.</b> Works under both pixel-space re-encoding and closed latent-only passing (<code>ForceEdit*</code>), pairs orthogonally with Revelio for 4.44× DiT speed-up (+12.7 dB pixel stability), and lifts zero-shot to 3D video editing (Wan2.2-5B, LTX-2.5 22B) through 100 active turns.</li>
         </ul>
       </div>
     </div>
