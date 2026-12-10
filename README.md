@@ -14,9 +14,10 @@
 </p>
 <p align="center">
   <a href="https://ming053l.github.io/ForceEdit/"><img src="https://img.shields.io/badge/Project-Page-1D5B9E" alt="Project Page"></a>
+  <a href="https://huggingface.co/spaces/ming0531/ForceEdit"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Live_Demo-Space-FF9D00" alt="Live Demo Space"></a>
+  <a href="https://huggingface.co/collections/ming0531/forceedit-6b1a75d1be8386b11617dc6f"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20HF-Collection-FFD21E" alt="Hugging Face Collection"></a>
   <a href="https://ming053l.github.io/ForceEdit/#leaderboard"><img src="https://img.shields.io/badge/Live-Leaderboard-C6011F" alt="Interactive Leaderboard"></a>
   <a href="https://github.com/ming053l/ForceEdit"><img src="https://img.shields.io/badge/Code-GitHub-24292e" alt="GitHub Code"></a>
-  <a href="https://huggingface.co/ming0531/ForceEdit"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Weights-ForceEdit-FFD21E" alt="Hugging Face Weights"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue" alt="Apache-2.0 License"></a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/PyTorch-2.4%2B-ee4c2c" alt="PyTorch 2.4+">
