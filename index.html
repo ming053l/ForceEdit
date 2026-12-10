@@ -94,6 +94,18 @@ p{margin:0}
 .expand-box summary .expand-tag{font-weight:500;font-size:13px;opacity:.9}
 .expand-box summary .expand-chev{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;background:color-mix(in srgb,var(--on-accent) 22%,transparent);font-size:12px;transition:transform .2s}
 .expand-box[open] summary .expand-chev{transform:rotate(180deg)}
+.mcard{display:flex;flex-direction:column;gap:12px;height:100%}
+.mcard .mtag{display:inline-flex;align-items:center;width:fit-content;font:650 11.5px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;padding:5px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink)}
+.mcard h3{font-size:20px;font-weight:720;margin:0}
+.mcard p{color:var(--ink-2);font-size:14.8px;line-height:1.65;text-wrap:pretty}
+.mcard .msteps{margin:2px 0 0;padding:0;list-style:none;display:grid;gap:8px;font-size:14px;color:var(--ink-2);line-height:1.55}
+.mcard .msteps li{padding-left:16px;position:relative}
+.mcard .msteps li::before{content:"";position:absolute;left:0;top:8px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.mcard .msteps b{color:var(--ink)}
+.mpills{margin-top:auto;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px}
+.mpills span{font:600 11.8px/1.2 "JetBrains Mono",ui-monospace,monospace;padding:5px 9px;border-radius:7px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
+.m-synergy{margin-top:18px;padding:14px 18px;border-radius:12px;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));color:var(--ink-2);font-size:14.5px;line-height:1.6;text-align:center;text-wrap:pretty}
+.m-synergy b{color:var(--accent-ink)}
 .links{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);text-decoration:none;font-size:13px;font-weight:600}
 .pill small{color:var(--muted);font-weight:450}
@@ -549,17 +561,46 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 <div class="wrap">
   <div class="head">
     <p class="eyebrow">04 <b>/</b> Method</p>
-    <h2>Decoupled framework: <em>bias-free DSF + zero-token PAB</em></h2>
+    <h2>Decoupling operator bias from state preservation: <em>DSF + PAB</em></h2>
+    <p>Multi-turn collapse is not a single failure, but two distinct effects at different levels of the autoregressive loop—<b>operator-level error accumulation</b> and a <b>state-level transport conflict</b>. ForceEdit resolves each at its own level cleanly and independently.</p>
   </div>
-  <div class="prose">
-    <p>Viewing a multi-turn session as an autoregressive process <i>p</i><sub>θ</sub>(<b>z</b><sub>1:E</sub> | <b>z</b><sub>0</sub>, <i>c</i><sub>1:E</sub>) separates operator-level drift from state-level anchoring conflict. Fixing only one side leaves the other exposed, so ForceEdit stabilizes both halves independently:</p>
-    <ul>
-      <li><b>Debiased Self-Forcing (DSF, training):</b> Unrolls pixel-space re-encoded trajectories from clean <b>z</b><sub>0</sub>, samples a single differentiable denoising exit step <i>s</i> per turn, and queries an origin-conditioned guided teacher and auxiliary critic. Before distilling, we estimate and subtract the uniform teacher offset <b>μ</b><sub>bias</sub> strictly over unedited tokens via median or adaptive 1D Otsu thresholding. Because the base editor already knows semantics, a compact rank-16 LoRA converges in under 1.5 GPU-hours and merges into base weights θ<sup>⋆</sup> with zero inference overhead.</li>
-      <li><b>Blended-Flow Progressive Anchor Blending (PAB, inference):</b> Maintains a single progressive anchor initialized at <b>z</b><sub>0</sub>. Before denoising turn <i>e</i>, PAB blends the anchor into the single conditioning state (λ<sub>anchor</sub> = 0.90, adding zero extra transformer tokens), and during early ODE steps gently pulls unedited regions back onto the anchor's rectified-flow trajectory. Afterward, a dual-reference hysteresis + high-frequency spectral edit mask commits verified local edits while a global reset gate refreshes the anchor cleanly on scene-wide edits.</li>
-    </ul>
+  <div class="grid2">
+    <div class="card mcard">
+      <span class="mtag">01 · Operator Level · Training</span>
+      <h3>Debiased Self-Forcing (DSF)</h3>
+      <p>Chaining edits across pixel-space re-encoding exposes a subtle distillation trap: an origin-conditioned guided teacher injects uniform CFG darkening and color shift that compounds linearly over turns. DSF eliminates this bias directly on student self-rollouts.</p>
+      <ul class="msteps">
+        <li><b>On-policy pixel rollouts:</b> Unrolls multi-turn pixel-re-encoded chains from clean <b>z</b><sub>0</sub> so the model learns to absorb real codec and quantization noise.</li>
+        <li><b>Unedited-token bias subtraction:</b> Estimates and removes the uniform teacher offset strictly over untouched background tokens (median or adaptive 1D Otsu) before distilling.</li>
+        <li><b>Mergeable lightweight adaptation:</b> Adapts a compact rank-16 LoRA without paired targets and folds it directly into base weights at zero runtime latency.</li>
+      </ul>
+      <div class="mpills">
+        <span>&lt;1.5 GPU-hours</span>
+        <span>No Paired Targets</span>
+        <span>0 ms Runtime Overhead</span>
+      </div>
+    </div>
+    <div class="card mcard">
+      <span class="mtag">02 · State Level · Inference</span>
+      <h3>Progressive Anchor Blending (PAB)</h3>
+      <p>Static source conditioning stops background drift only by fighting every edit—resurrecting deletions and stalling global changes. PAB replaces growing frame caches with a single evolving progressive anchor that tracks verified edits at constant cost.</p>
+      <ul class="msteps">
+        <li><b>Pre-denoiser &amp; ODE steering:</b> Blends the progressive anchor into the single conditioning state (zero extra tokens) and gently guides untouched regions along the anchor's rectified-flow trajectory.</li>
+        <li><b>Guarded local commit &amp; global reset:</b> Dual-reference hysteresis + spectral gating commit verified local edits while rejecting noise, and a global gate resets cleanly on relighting or style shifts.</li>
+        <li><b>Universal &amp; composable:</b> Runs under both pixel re-encoding and closed latent passing, pairs orthogonally with sparse routers (Revelio, 4.4× DiT speed-up), and lifts zero-shot to 3D video latents.</li>
+      </ul>
+      <div class="mpills">
+        <span>O(1) Constant Memory</span>
+        <span>Zero Extra Tokens</span>
+        <span>Revelio 4.4× &amp; 3D Video</span>
+      </div>
+    </div>
+  </div>
+  <div class="m-synergy">
+    <b>Why both levels are required:</b> <i>DSF only</i> cancels directional color bias, yet zero-mean codec residuals still random-walk over long chains; <i>PAB only</i> bounds spatial variance, yet an uncalibrated operator slowly bakes tint into the anchor. Combining both holds a flat fidelity plateau across <b>1,000 turns</b>.
   </div>
 
-  <div class="card" style="margin-top:34px">
+  <div class="card" style="margin-top:30px">
     <div class="bar-row">
       <h3>Paper Figures</h3>
       <div class="seg" role="group" aria-label="Paper figure viewer">
@@ -577,7 +618,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 
   <div class="card" style="margin-top:22px">
     <h3>Abstract</h3>
-    <p style="margin-top:8px;color:var(--ink-2);font-size:15px;line-height:1.68;text-wrap:pretty">Few-step rectified-flow editors produce crisp single-turn edits, yet chaining them across pixel-space round-trips rapidly collapses natural scenes into over-saturated artifacts. Conversely, anchoring every turn to the clean source image halts background drift, but pulls edited regions backward, resurrecting deleted objects and stalling global edits. We show that these two failures live at distinct levels of the autoregressive loop (<i>operator-level error accumulation</i> versus a <i>state-level transport conflict</i>), and therefore admit a simple, decoupled solution: <b>ForceEdit</b>. At the operator level, <b>Debiased Self-Forcing (DSF)</b> estimates and subtracts uniform teacher color bias strictly over unedited tokens on pixel-space self-rollouts, requiring neither paired targets nor full retraining (&lt;1.5 GPU-hours for a mergeable rank-16 LoRA). At the state level, <b>Progressive Anchor Blending (PAB)</b> replaces growing frame histories with a single progressive anchor at constant memory: it blends the anchor before denoising, stabilizes unedited ODE trajectories during sampling, commits verified local edits via a guarded mask, and resets cleanly on global edits. Being architecture-agnostic, this decoupling transfers zero-shot across latent, dual-encoder, and VAE-free editors with negligible inference overhead, scaling editing to coherent <b>1,000-turn</b> processes without video pretraining adaptation or caches.</p>
+    <p style="margin-top:8px;color:var(--ink-2);font-size:15px;line-height:1.68;text-wrap:pretty">Few-step rectified-flow editors face a sharp stability–plasticity dilemma in multi-turn editing: chaining edits under pixel-space re-encoding compounds reconstruction and guidance drift until scenes collapse, whereas pinning every turn to the source preserves backgrounds only by reverting deletions and stalling global edits. We separate these failures into <i>operator-level error accumulation</i> and a <i>state-level transport conflict</i>, and introduce <b>ForceEdit</b> to address each independently. At the operator level, <b>Debiased Self-Forcing (DSF)</b> subtracts uniform teacher bias over unedited tokens on pixel-space self-rollouts, training a mergeable rank-16 LoRA in &lt;1.5 GPU-hours without paired targets. At the state level, <b>Progressive Anchor Blending (PAB)</b> replaces growing caches with one constant-memory anchor that steers unedited flow trajectories, commits verified local edits via a guarded mask, and resets on global shifts. Across 11 open-weight editors (four families), ForceEdit outperforms filtering, rollout-tuned, KV-cached, and sparse-token baselines at flat cost, scaling preserve-heavy and consecutive active editing to <b>1,000 turns</b>, composing orthogonally with sparse acceleration, and transferring zero-shot to 3D video editing (Wan2.2-5B, LTX-2.5 22B) through 100 active turns.</p>
   </div>
 </div>
 </section>
@@ -587,7 +628,7 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   <div class="head">
     <p class="eyebrow">05 <b>/</b> Cross-Architecture Universality</p>
     <h2>Architecture-Agnostic <em>Model Zoo Benchmark</em></h2>
-    <p>Unified side-by-side comparison of <b>7 methods</b> (<code>Vanilla</code>, training-free baselines <code>Emu Edit</code> / <code>VAE-LFA</code> / <code>FreqEdit</code>, ablations <code>DSF only</code> / <code>PAB only</code>, and <code>ForceEdit</code>) across <b>11 open-weight image editors</b> spanning <b>four distinct architecture families</b>: Latent MMDiTs, Dual-Encoder DiTs, VAE-Free Unified MoTs, and Hybrid AR + DiT (pixel round-trip, shared seeds, exclusive-GPU latency). Methods are grouped per backbone to demonstrate plug-and-play consistency independent of backbone architecture.</p>
+    <p>Unified side-by-side comparison of <b>7 methods</b> (<code>Vanilla</code>, training-free baselines <code>Emu Edit</code> / <code>VAE-LFA</code> / <code>FreqEdit</code>, ablations <code>DSF only</code> / <code>PAB only</code>, and <code>ForceEdit</code>) across <b>11 open-weight image editors</b> spanning <b>four distinct architecture families</b>: Latent MMDiTs, Dual-Encoder DiTs, VAE-Free Unified MoTs, and Hybrid AR + DiT (pixel-space re-encoding, shared seeds, exclusive-GPU latency). Methods are grouped per backbone to demonstrate plug-and-play consistency independent of backbone architecture.</p>
   </div>
 
   <div class="card">
