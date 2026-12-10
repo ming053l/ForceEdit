@@ -23,27 +23,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/witch_1000t_strip.jpg" width="920" alt="1,000 consecutive active edits on FLUX.2-klein-9B comparing Vanilla vs. ForceEdit from Turn 0 to Turn 1,000">
+  <img src="docs/witch_1000t_8method.webp" width="920" alt="1,000 consecutive active edits (8-method comparison on FLUX.2-klein-9B): Vanilla, Emu Edit, VAE-LFA, FreqEdit, SpotEdit, Revelio, PAB only, and ForceEdit (Ours)">
 </p>
 <p align="center">
-  <sub><b>1,000 consecutive active edits (0 keep turns, 768x768 pixel-space re-encoding on FLUX.2-klein-9B):</b> Across five causally linked narrative acts, Vanilla (Wall ΔE 53.9), Emu Edit (32.8), VAE-LFA (43.6), FreqEdit (45.2), ConsLoRA (38.4), and DSF only (44.3) burn out or crop the hat top by Turn 1,000, whereas training-free PAB only (23.9) and full <b>ForceEdit (20.1)</b> preserve room paneling, wooden floorboards, hat geometry, and crisp anime linework through Turn 1,000. Watch the live 1,000-turn hero reel and 6-method grid video on the <a href="https://ming053l.github.io/ForceEdit/">project page</a>.</sub>
-</p>
-<details>
-<summary><b>Click to expand all 8 methods across 1,000 consecutive active edits (T0 -> T1,000)</b></summary>
-<p align="center">
-  <img src="docs/witch_1000t_8method_strip.jpg" width="920" alt="8-method comparison across 1,000 consecutive active edits on FLUX.2-klein-9B">
-</p>
-</details>
-
-<p align="center">
-  <img src="docs/teaser_30turn.gif" width="900" alt="30-turn multi-edit progression on FLUX.2-klein-4B comparing Vanilla, Source conditioning, Emu Edit, and ForceEdit">
-</p>
-<p align="center">
-  <sub><b>30-turn progression (5 cumulative edits + 25 keep turns, pixel-space re-encoding):</b> Vanilla drifts into severe over-saturation, static source conditioning resurrects the removed scarf and bunny charm, Emu Edit degrades edited clothing, and <b>ForceEdit</b> preserves both photorealism and every cumulative edit at <b>O(1)</b> memory and near-vanilla speed. Explore interactive turn-by-turn scrubbers on the <a href="https://ming053l.github.io/ForceEdit/">project page</a>.</sub>
-</p>
-
-<p align="center">
-  <img src="docs/lme_drift.gif" width="860" alt="15-turn LME-Local-15 wildlife comparison: Vanilla FLUX.2-klein-4B drifts neon while ForceEdit stays photorealistic">
+  <sub><b>1,000 consecutive active edits (0 keep turns, 768×768 pixel-space re-encoding on FLUX.2-klein-9B, 8-Method Comparison):</b> Vanilla, Emu Edit, VAE-LFA, FreqEdit, and sparse-token editors (<b>SpotEdit</b> &amp; <b>Revelio</b>) burn out, shift into neon artifacts, or lose room geometry under pixel re-encoding; training-free <b>PAB only</b> stabilizes structure with mild tone shift, while full <b>ForceEdit (Ours)</b> preserves room paneling, wooden floorboards, hat geometry, and crisp linework through Turn 1,000 at <b>O(1)</b> memory. Explore interactive demos on the <a href="https://ming053l.github.io/ForceEdit/">project page</a>.</sub>
 </p>
 
 Chain 15–1,000 sequential image edits without color drift, neon over-saturation, or resurrected deletions. **ForceEdit** decouples training-time operator correction (**Debiased Self-Forcing**, a rank-16 LoRA trained in <1.5 GPU-hours and merged at zero runtime cost) from inference-time progressive anchoring (**Blended-Flow Progressive Anchor Blending**, zero extra transformer tokens, unifying dual-reference hysteresis, pre-write spectral gating, and rectified-flow trajectory anchoring across all four architectures).
