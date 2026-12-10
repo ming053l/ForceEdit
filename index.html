@@ -87,6 +87,13 @@ p{margin:0}
 .btn:hover{border-color:var(--accent)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn.primary:hover{filter:brightness(1.06)}
+.expand-box{margin-top:16px;border-top:1px solid var(--line);padding-top:16px}
+.expand-box summary{list-style:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 10px;width:fit-content;max-width:100%;margin:0 auto;padding:12px 24px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-weight:700;font-size:15px;letter-spacing:-.01em;cursor:pointer;text-align:center;box-shadow:0 6px 20px color-mix(in srgb,var(--accent) 32%,transparent);transition:transform .15s,filter .15s,box-shadow .15s}
+.expand-box summary::-webkit-details-marker{display:none}
+.expand-box summary:hover{filter:brightness(1.08);transform:translateY(-1px);box-shadow:0 8px 24px color-mix(in srgb,var(--accent) 42%,transparent)}
+.expand-box summary .expand-tag{font-weight:500;font-size:13px;opacity:.9}
+.expand-box summary .expand-chev{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;background:color-mix(in srgb,var(--on-accent) 22%,transparent);font-size:12px;transition:transform .2s}
+.expand-box[open] summary .expand-chev{transform:rotate(180deg)}
 .links{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);text-decoration:none;font-size:13px;font-weight:600}
 .pill small{color:var(--muted);font-weight:450}
@@ -412,8 +419,8 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   <div class="card" style="padding:14px">
     <img src="assets/hero/witch_1000t_strip.jpg" alt="1,000 consecutive active edits comparing Vanilla FLUX.2-klein-9B (top) vs. ForceEdit (bottom) at Turns 0, 200, 400, 600, 800, and 1,000" style="width:100%;height:auto;border-radius:10px;border:1px solid var(--line)" loading="eager"/>
     <p class="note" style="margin-top:10px;text-align:center">Milestones at <b>T0, T200, T400, T600, T800, and T1,000</b> (top: Vanilla FLUX.2-klein-9B; bottom: ForceEdit). Watch the live 1,000-turn progression in the hero player above, or expand all 8 methods below.</p>
-    <details style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
-      <summary style="cursor:pointer;font-weight:650;color:var(--accent-ink);font-size:14.5px;text-align:center;list-style:none">Expand Full 1,000-Turn Strip &amp; 8-Method Video (Vanilla · Emu Edit · VAE-LFA · FreqEdit · SpotEdit · Revelio · PAB only · ForceEdit) +</summary>
+    <details class="expand-box">
+      <summary><span>&#9654; Expand Full 1,000-Turn Strip &amp; 8-Method Video</span><span class="expand-tag">(Vanilla · Emu Edit · VAE-LFA · FreqEdit · SpotEdit · Revelio · PAB only · ForceEdit)</span><span class="expand-chev">&#9662;</span></summary>
       <div style="margin-top:14px;display:grid;gap:16px">
         <video controls muted playsinline preload="metadata" poster="assets/hero/witch_1000t_8method_poster.jpg" style="width:100%;max-width:1040px;margin:0 auto;border-radius:10px;border:1px solid var(--line);background:#0d121b">
           <source src="assets/hero/witch_1000t_8method.mp4" type="video/mp4"/>
