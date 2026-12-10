@@ -159,11 +159,11 @@ p{margin:0}
 .quad4 figure{margin:0;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--surface-2)}
 .quad4 figure.ours{border-color:var(--accent);box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 35%,transparent)}
 .quad4 img{width:100%;height:auto;display:block}
-.quad4 figcaption{padding:8px 10px;font-size:13px;font-weight:600;color:var(--ink-2);text-align:center}
+.quad4 figcaption{padding:7px 8px;font-size:12.2px;font-weight:600;color:var(--ink-2);text-align:center}
 .quad4 figure.ours figcaption{color:var(--accent-ink);background:var(--accent-soft)}
 .ctl{display:flex;align-items:center;gap:14px;margin-top:16px}
 .ctl input[type=range]{flex:1;accent-color:var(--accent);cursor:pointer}
-.read{min-width:110px;text-align:right;font:600 13.5px "JetBrains Mono",ui-monospace,monospace;color:var(--accent-ink)}
+.read{min-width:142px;text-align:right;font:600 13.5px "JetBrains Mono",ui-monospace,monospace;color:var(--accent-ink)}
 .prompt-bar{margin-top:12px;padding:10px 14px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);font-size:14px;color:var(--ink-2);display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .prompt-bar .badge{font:650 11.5px "JetBrains Mono",monospace;padding:3px 8px;border-radius:6px;background:var(--accent-soft);color:var(--accent-ink)}
 
@@ -472,12 +472,12 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   <div class="head">
     <p class="eyebrow">01 <b>/</b> Results</p>
     <h2>Drag to compare <em>Vanilla vs. ForceEdit</em></h2>
-    <p>Drag the divider on any card. Left shows the unstabilized base editor after 10–30 sequential pixel-space re-encoded turns; right shows <b>ForceEdit</b> at matched step count and near-vanilla speed.</p>
+    <p>Drag the divider on any card. Left shows the unstabilized base editor after 10–1,000 sequential pixel-space re-encoded turns; right shows <b>ForceEdit</b> at matched step count and near-vanilla speed.</p>
   </div>
   <div class="chips" role="group" aria-label="Filter comparisons by benchmark">
-    <button type="button" data-filter="all" aria-pressed="true">All (13)</button>
-    <button type="button" data-filter="lme" aria-pressed="false">LME-Local-15</button>
+    <button type="button" data-filter="all" aria-pressed="true">All (6)</button>
     <button type="button" data-filter="stress30" aria-pressed="false">Long-Horizon</button>
+    <button type="button" data-filter="lme" aria-pressed="false">LME-Local-15</button>
     <button type="button" data-filter="backbones" aria-pressed="false">Cross-Backbone</button>
     <button type="button" data-filter="addpreserve" aria-pressed="false">Add &amp; Preserve</button>
   </div>
@@ -489,32 +489,26 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
 <div class="wrap">
   <div class="head">
     <p class="eyebrow">02 <b>/</b> Interactive</p>
-    <h2>Turn-by-turn progression <em>across competing methods</em></h2>
-    <p>Drag the turn slider or press <b>Play</b> to inspect how Vanilla, Source conditioning, post-hoc filters, and <b>ForceEdit</b> evolve turn by turn under real pixel-space re-encoding.</p>
+    <h2>Turn-by-turn progression <em>up to 1,000 turns</em></h2>
+    <p>Drag the turn slider or press <b>Play</b> to scrub through <b>1,000 consecutive active edits</b> (0 keep turns) across Vanilla, filters, sparse-token editors (<b>SpotEdit</b> &amp; <b>Revelio</b>), and <b>ForceEdit</b> under real pixel-space re-encoding.</p>
   </div>
   <div class="card">
     <div class="bar-row">
-      <h3 id="scTitle">30-Turn Portrait Progression (FLUX.2-klein-4B)</h3>
+      <h3 id="scTitle">1,000-Turn Active Witch Progression (FLUX.2-klein-9B, 0 Keep Turns)</h3>
       <div class="seg" role="group" aria-label="Interactive multi-turn scene">
-        <button type="button" data-sc="tram" aria-pressed="true">30-Turn Portrait</button>
-        <button type="button" data-sc="elephant" aria-pressed="false">15-Turn Wildlife</button>
-        <button type="button" data-sc="ap044" aria-pressed="false">10-Turn Add &amp; Preserve</button>
+        <button type="button" data-sc="witch1000" aria-pressed="true">1,000-Turn Witch (8 Methods)</button>
+        <button type="button" data-sc="tram" aria-pressed="false">30-Turn Portrait</button>
       </div>
     </div>
-    <div class="quad4" id="scGrid">
-      <figure><img id="scImg0" alt=""/><figcaption id="scCap0">Vanilla</figcaption></figure>
-      <figure><img id="scImg1" alt=""/><figcaption id="scCap1">Source ref.</figcaption></figure>
-      <figure><img id="scImg2" alt=""/><figcaption id="scCap2">Emu Edit</figcaption></figure>
-      <figure class="ours"><img id="scImg3" alt=""/><figcaption id="scCap3">ForceEdit (Ours)</figcaption></figure>
-    </div>
+    <div class="quad4" id="scGrid"></div>
     <div class="ctl">
       <button class="btn" id="scPlay" type="button">Play</button>
-      <input id="scRange" type="range" min="0" max="10" value="10" step="1" aria-label="Select editing turn"/>
-      <span class="read" id="scRead">Turn 30 / 30</span>
+      <input id="scRange" type="range" min="0" max="40" value="40" step="1" aria-label="Select editing turn"/>
+      <span class="read" id="scRead">Turn 1000 / 1000</span>
     </div>
     <div class="prompt-bar">
-      <span class="badge" id="scBadge">Turn 30</span>
-      <span id="scPrompt">Final frame after 5 cumulative edits and 25 keep turns.</span>
+      <span class="badge" id="scBadge">Turn 1000</span>
+      <span id="scPrompt">Act V · Radiant Turn-1000 Finale.</span>
     </div>
   </div>
 </div>
@@ -889,17 +883,10 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   var CMP = [
     ['witch1000','stress30','1,000 Active Edits (Anime Story)','Turn 1,000 · 0 keep turns · FLUX.2-klein-9B','Vanilla T1000','ForceEdit T1000'],
     ['lme_elephant','lme','Wildlife (Elephant)','LME-Local-15 · Turn 15 · FLUX.2-klein-4B','Vanilla','ForceEdit'],
-    ['lme_portrait','lme','Portrait','LME-Local-15 · Turn 15 · FLUX.2-klein-4B','Vanilla','ForceEdit'],
-    ['lme_interior','lme','Living Room Interior','LME-Local-15 · Turn 15 · FLUX.2-klein-4B','Vanilla','ForceEdit'],
-    ['lme_food','lme','Pancake Stack','LME-Local-15 · Turn 15 · FLUX.2-klein-4B','Vanilla','ForceEdit'],
-    ['lme_pet','lme','Dog Living Room','LME-Local-15 · Turn 15 · FLUX.2-klein-4B','Vanilla','ForceEdit'],
-    ['stress_tram30','stress30','Tram Portrait (30 Turns)','5 edits + 25 keep turns · FLUX.2-klein-4B','Vanilla','ForceEdit'],
-    ['stress_studio30','stress30','Studio Portrait (30 Turns)','3 edits + 27 keep turns · FLUX.2-klein-4B','Vanilla','ForceEdit'],
-    ['bb_qwen_pet','backbones','Dual-Encoder Qwen-2511','LME-Local-15 · Turn 15 · 20B MMDiT','Vanilla Qwen','ForceEdit Qwen'],
-    ['bb_klein9b_food','backbones','FLUX.2-klein-9B','LME-Local-15 · Turn 15 · 9B MMDiT','Vanilla 9B','ForceEdit 9B'],
-    ['bb_sensenova_interior','backbones','VAE-Free SenseNova-U1.5','LME-Local-15 · Turn 15 · Pixel-space PAB','Vanilla U1.5','ForceEdit U1.5'],
     ['ap_044','addpreserve','Add & Preserve #044','10 cumulative additions · +16.9 dB outside-box','Vanilla 9B','ForceEdit 9B'],
-    ['ap_090','addpreserve','Add & Preserve #090','10 cumulative additions · +16.8 dB outside-box','Vanilla 9B','ForceEdit 9B']
+    ['stress_tram30','stress30','Tram Portrait (30 Turns)','5 edits + 25 keep turns · FLUX.2-klein-4B','Vanilla','ForceEdit'],
+    ['bb_qwen_pet','backbones','Dual-Encoder Qwen-2511','LME-Local-15 · Turn 15 · 20B MMDiT','Vanilla Qwen','ForceEdit Qwen'],
+    ['bb_sensenova_interior','backbones','VAE-Free SenseNova-U1.5','LME-Local-15 · Turn 15 · Pixel-space PAB','Vanilla U1.5','ForceEdit U1.5']
   ];
   var cmpWrap=$('#cmpCards');
   CMP.forEach(function(s){
@@ -914,12 +901,73 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   });
   tabs('data-filter', function(f){ $$('#cmpCards .card').forEach(function(c){ c.hidden = !(f==='all' || c.getAttribute('data-cat')===f); }); });
 
-  // Interactive turn-by-turn scrubber
+  // Interactive turn-by-turn scrubber (default: 1,000-Turn Witch across 8 methods)
   var SCRUB = {
+    witch1000: {
+      title:'1,000-Turn Active Witch Progression (FLUX.2-klein-9B, 0 Keep Turns, Pixel Re-Encoding)',
+      caps:[
+        'Vanilla',
+        'Emu Edit (CVPR24)',
+        'VAE-LFA (arXiv 2026.05.07)',
+        'FreqEdit (CVPR26)',
+        'SpotEdit (CVPR26)',
+        'Revelio (arXiv 2026.12.07)',
+        'PAB only (Train-Free)',
+        'ForceEdit (Ours)'
+      ],
+      keys:['van','emu','lfa','freq','spot','rev','pab','ours'],
+      pad:4,
+      playMs:360,
+      turns:[
+        [0,'Original source image (Turn 0 · FLUX.2-klein-9B, 768×768).'],
+        [25,'Act I · Awakening Floor Rune — Illuminate the small magic circle under her fingertip in soft warm ivory-gold.'],
+        [50,'Act I · Orbiting Magic Star — Float a glowing golden five-pointed star above her outstretched hand.'],
+        [75,'Act I · Orbiting Magic Star — Shift the warm peach-gold magic star playfully near her hat brim.'],
+        [100,'Act I · Orbiting Magic Star — Hover a soft rose-gold star above her hand (Vanilla already over-saturating).'],
+        [125,'Act I · Spellcraft — Conjure a glowing golden five-pointed star emblem above the floor rune.'],
+        [150,'Act I · Spellcraft — Replace the emblem with a miniature glowing concentric rune ring.'],
+        [175,'Act I · Spellcraft — Replace the emblem with a delicate luminous lotus blossom.'],
+        [200,'Act I · Spellcraft — Replace the emblem with a tiny shimmering antique-gold magic key (Sparse editors collapse).'],
+        [225,'Act II · Spectral Familiar — Refine the glowing lavender spectral kitten seated beside her right shoe.'],
+        [250,'Act II · Spectral Familiar — Make the glowing spectral kitten blink happily in place.'],
+        [275,'Act II · Familiar Play — Add a tiny glowing golden yarn ball in front of the kitten.'],
+        [300,'Act II · Familiar Play — Swap the toy for a delicate floating luminous feather.'],
+        [325,'Act II · Familiar Play — Swap the toy for a shimmering translucent soap bubble.'],
+        [350,'Act II · Familiar Play — Swap the toy for a glowing rose-quartz marble.'],
+        [375,'Act II · Familiar Play — Swap the toy for a tiny floating golden jingle bell.'],
+        [400,'Act II · Familiar Play — Swap the toy for a miniature glowing butterfly spark.'],
+        [425,'Act III · Tea & Spellbook — Place a small white saucer holding a pink macaron beside her left hand.'],
+        [450,'Act III · Tea & Spellbook — Replace the saucer with a small open purple leather spellbook.'],
+        [475,'Act III · Tea & Spellbook — Replace the spellbook with a round glass rose-alchemy potion bottle.'],
+        [500,'Act III · Tea & Spellbook — Halfway mark (Turn 500): place a shimmering crystal orb beside her hand.'],
+        [525,'Act III · Hat Charm — Add a delicate white daisy sprig along her purple witch hat buckle band.'],
+        [550,'Act III · Hat Charm — Swap the hat ornament to two tiny antique gold bells.'],
+        [575,'Act III · Hat Charm — Update the buckle band to a neat pastel half-flower wreath.'],
+        [600,'Act III · Hat Charm — Bloom a full sparkling flower crown around the hat brim.'],
+        [625,'Act IV · Candlelight & Magic — Float four small warm beeswax candles around her witch hat.'],
+        [650,'Act IV · Candlelight & Magic — Add two delicate pastel butterflies gliding near the floating candles.'],
+        [675,'Act IV · Candlelight & Magic — Drift three pastel butterflies gently downward around the hat.'],
+        [700,'Act IV · Candlelight & Magic — Steady the four warm floating candles hovering softly in midair.'],
+        [725,'Act IV · Firefly Lantern Glow — Swirl warm golden fireflies inside the glass jar on the wooden floor.'],
+        [750,'Act IV · Twinkling Star Tip — Add crisp golden starlight constellations along her pointed hat tip.'],
+        [775,'Act IV · Warm Firefly & Blanket — Cast a gentle warm lantern glow onto her cream star blanket.'],
+        [800,'Act IV · Cozy Evening Glow — Harmonize the star blanket, flower crown, firefly jar, candles, and kitten.'],
+        [825,'Act V · Growing Drowsy — Soften her ruby-red eyes into gentle half-lidded sleepy eyes.'],
+        [850,'Act V · Cute Tiny Yawn — Add a tiny sleepy yawn behind her cozy star blanket.'],
+        [875,'Act V · Peaceful Slumber — Close her eyes peacefully with rosy cheeks and a gentle sleeping smile.'],
+        [900,'Act V · Quiet Magic Slumber — Calm candlelight and lazily twinkling fireflies beside her while she naps.'],
+        [925,'Act V · Waking Refreshed — Wake up refreshed with bright sparkling ruby-red eyes and a warm smile.'],
+        [950,'Act V · Golden Star Returns — Pop her familiar bright golden star back up beside the tip of her hat.'],
+        [975,'Act V · Sparkling Finale Aura — Dance celebratory starlight sparkles and butterflies around her hat.'],
+        [1000,'Act V · Radiant Turn-1000 Finale — After 1,000 active pixel-re-encoded edits, only ForceEdit preserves room paneling, floorboards, framing, and crisp linework.']
+      ]
+    },
     tram: {
       title:'30-Turn Portrait Progression (FLUX.2-klein-4B, 5 Edits + 25 Keep Turns)',
       caps:['Vanilla (ΔE 10.68)','Source ref. (resurrects items)','Emu Edit (ΔE 6.04)','ForceEdit (Ours · ΔE 1.41)'],
       keys:['van','src','emu','ours'],
+      pad:2,
+      playMs:650,
       turns:[
         [0,'Source portrait (Turn 0)'],
         [1,'Edit 1: Remove the cream wool scarf around her neck completely.'],
@@ -933,48 +981,16 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
         [25,'Edit 5: Change the brown sweater into a soft cream-ivory ribbed turtleneck.'],
         [30,'Turn 30 final state: ForceEdit preserves every edit and natural skin/lighting.']
       ]
-    },
-    elephant: {
-      title:'15-Turn Wildlife Progression (LME-Local-15, FLUX.2-klein-4B)',
-      caps:['Vanilla (neon drift)','Emu Edit (halos)','VAE-LFA (color fade)','ForceEdit (Ours)'],
-      keys:['van','emu','lfa','ours'],
-      turns:[
-        [0,'Source savanna scene (Turn 0)'],
-        [1,'Turn 1 (Edit 1): Change the dry yellow grass to lush green.'],
-        [3,'Turn 3: After 2 keep turns following Edit 1.'],
-        [6,'Turn 6 (Edit 2 + 2 keep turns): Add a baby elephant walking beside the adult.'],
-        [9,'Turn 9 (Edit 3 + 2 keep turns): Add a lone acacia tree in the background.'],
-        [12,'Turn 12 (Edit 4 + 2 keep turns): Replace the lone acacia tree with a tall termite mound.'],
-        [15,'Turn 15 (Edit 5 + 2 keep turns): Raise the elephant trunk; Vanilla turns neon magenta while ForceEdit stays natural.']
-      ]
-    },
-    ap044: {
-      title:'10-Turn Add & Preserve #003 (FLUX.2-klein-9B, Outside-Box Preservation)',
-      caps:['Vanilla (19.7 dB)','VAE-LFA','Emu Edit','ForceEdit (Ours · 35.0 dB)'],
-      keys:['van','lfa','emu','ours'],
-      turns:[
-        [0,'Source image with interior white editing box (Turn 0)'],
-        [1,'Turn 1: Add a small strawberry inside the red border.'],
-        [2,'Turn 2: Add a small pink eraser inside the red border.'],
-        [3,'Turn 3: Add a small blue glass marble inside the red border.'],
-        [4,'Turn 4: Add a small cookie inside the red border.'],
-        [5,'Turn 5: Add a small red maple leaf inside the red border.'],
-        [6,'Turn 6: Add a small potted succulent inside the red border.'],
-        [7,'Turn 7: Add a small red apple inside the red border.'],
-        [8,'Turn 8: Add a small red teapot inside the red border.'],
-        [9,'Turn 9: Add a small croissant inside the red border.'],
-        [10,'Turn 10: Add a small yellow bowl (+15.3 dB outside-box PSNR over Vanilla).']
-      ]
     }
   };
-  var scCur='tram', scTimer=null, scRange=$('#scRange');
-  function pad2(n){ return (n<10?'0':'')+n; }
+  var scCur='witch1000', scTimer=null, scRange=$('#scRange'), scGrid=$('#scGrid');
+  function padN(n, w){ var s=String(n); while(s.length<w) s='0'+s; return s; }
   function renderScrub(){
     var s=SCRUB[scCur], idx=Math.min(+scRange.value, s.turns.length-1), t=s.turns[idx][0], txt=s.turns[idx][1];
     var maxT=s.turns[s.turns.length-1][0];
-    for(var i=0;i<4;i++){
-      $('#scImg'+i).src='assets/scrub/'+scCur+'/'+s.keys[i]+'_t'+pad2(t)+'.jpg';
-      $('#scCap'+i).textContent=s.caps[i];
+    for(var i=0;i<s.keys.length;i++){
+      var img=$('#scImg'+i);
+      if(img) img.src='assets/scrub/'+scCur+'/'+s.keys[i]+'_t'+padN(t, s.pad)+'.jpg';
     }
     $('#scRead').textContent='Turn '+t+' / '+maxT;
     $('#scBadge').textContent='Turn '+t;
@@ -984,6 +1000,13 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
   function setScrubScene(k){
     stopScrub(); scCur=k; var s=SCRUB[k];
     $('#scTitle').textContent=s.title;
+    scGrid.innerHTML='';
+    for(var i=0;i<s.keys.length;i++){
+      var fig=document.createElement('figure');
+      if(s.keys[i]==='ours') fig.className='ours';
+      fig.innerHTML='<img id="scImg'+i+'" alt="'+s.caps[i]+'" loading="eager"/><figcaption id="scCap'+i+'">'+s.caps[i]+'</figcaption>';
+      scGrid.appendChild(fig);
+    }
     scRange.max=s.turns.length-1;
     scRange.value=s.turns.length-1;
     renderScrub();
@@ -994,14 +1017,15 @@ footer{padding:36px 0 48px;text-align:center;color:var(--muted);font-size:13px;b
     $('#scPlay').textContent='Pause';
     if(+scRange.value >= +scRange.max) scRange.value=0;
     renderScrub();
+    var ms = (SCRUB[scCur] && SCRUB[scCur].playMs) || 450;
     scTimer=setInterval(function(){
       var nxt=+scRange.value+1;
       if(nxt > +scRange.max){ nxt=0; }
       scRange.value=nxt; renderScrub();
-    }, 650);
+    }, ms);
   });
   tabs('data-sc', setScrubScene);
-  setScrubScene('tram');
+  setScrubScene('witch1000');
 
   // Shared-clock speed race
   (function(){
