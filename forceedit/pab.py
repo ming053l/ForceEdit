@@ -496,6 +496,7 @@ class ProgressiveAnchor:
         self.h_lat = int(h_lat)
         self.w_lat = int(w_lat)
         self.reset_turns: List[int] = []
+        self.last_edit_frac: float = 0.0
         self._prev_lab_np: Optional[np.ndarray] = None
         self._prev_pil_id: Optional[int] = None
         self._prev_lab_tensor: Optional[torch.Tensor] = (
@@ -505,6 +506,18 @@ class ProgressiveAnchor:
         self.token_confidence: torch.Tensor = torch.ones(
             (1, self.h_lat * self.w_lat, 1), device=z0_packed.device, dtype=torch.float32
         )
+
+    def sync_reference_frame(
+        self,
+        cur_pil: Optional[Image.Image] = None,
+        cur_tensor: Optional[torch.Tensor] = None,
+    ) -> None:
+        """Refresh cached CIE Lab reference after emitting a committed latent anchor frame."""
+        if cur_tensor is not None:
+            self._prev_lab_tensor = rgb_tensor_to_lab(cur_tensor, value_range="-1_1")
+        if cur_pil is not None:
+            self._prev_lab_np = rgb_to_lab(pil_to_rgb_u8(cur_pil))
+            self._prev_pil_id = id(cur_pil)
 
     def _update_confidence(self, alpha_lat: torch.Tensor, is_reset: bool) -> None:
         """Update per-token confidence after each turn."""
@@ -521,6 +534,7 @@ class ProgressiveAnchor:
     def _apply_commit(self, turn_num: int, z_cur: torch.Tensor, alpha_lat: torch.Tensor, is_reset: bool) -> bool:
         """Apply fused anchor update, confidence tracking, and reset logging."""
         self.z_anchor = torch.lerp(self.z_anchor.float(), z_cur.float(), alpha_lat).to(z_cur.dtype)
+        self.last_edit_frac = 1.0 if is_reset else float(alpha_lat.mean().item())
         self._update_confidence(alpha_lat, is_reset)
         if is_reset:
             self.reset_turns.append(turn_num)

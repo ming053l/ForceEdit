@@ -54,19 +54,21 @@ Chain 15–1,000 sequential image edits without color drift, neon over-saturatio
 | 🔁 **Pixel-space re-encoding resilience** | Trains directly on decoded, 8-bit quantized, re-encoded rollouts (PNG & lossy JPEG-90 robust) |
 | ⚓ **Progressive Anchor Blending (PAB)** | Blends an evolving progressive anchor *before* denoising at $O(1)$ token cost: deletions stay gone, seams harmonize via self-attention |
 | 🔄 **Automatic global reset** | Detects scene-wide relighting, style transfers, and background replacements and resets the anchor cleanly |
-| ⚡ **Lightweight, constant-memory** | Runs at **4–8 steps** with zero extra tokens (`0.78–1.30 s/turn` over 100 turns) and negligible overhead across long horizons |
-| 🧩 **Backbone-agnostic plug-in** | Verified zero-shot across latent MMDiTs (`FLUX.2-klein-4B/9B`), dual-encoder (`Qwen-Image-Edit-2511`), and VAE-free (`SenseNova-U1.5-8B-MoT`) |
+| ⚡ **4–8 steps, O(1) cost + 4.4× sparse** | Runs at **4–8 steps** with zero extra VRAM (`0.78–1.30 s/turn`), composes with **Revelio** for **`502 ms/turn`** (`0.56×` at 512px) / **`4.44×` DiT speed-up** at 1024px, and outpaces 30–50-step rollout/video baselines by **5.4–22×** |
+| 🧩 **11 editors + zero-shot 3D video** | Verified across **11 open-weight image editors** (4 architecture families: latent, dual-encoder, VAE-free, hybrid AR+DiT) and zero-shot **3D video editing** (`Wan2.2-5B`, `LTX-2.5 22B`) |
 
 ### News
 
+- **2026-12** Added first-class **`--passing pixel | latent`** closed latent-only mode (`ForceEdit*`), **Revelio-compatible sparse acceleration** (`ForceEditRevelioSession` / `--revelio`, up to `4.44×` DiT speed-up), and all **11 open-weight DSF LoRAs** on [Hugging Face (`ming0531/ForceEdit`)](https://huggingface.co/ming0531/ForceEdit).
 - **2026-12** Released the `forceedit` Python package, multi-backbone DSF training scripts, training-free PAB plug-in, and interactive [Project Page](https://ming053l.github.io/ForceEdit/).
 
 ### Release Checklist
 
-- ✅ Core `forceedit` package (DSF debiasing, Lab & zero-decode latent PAB, dual-encoder anchor sync, drop-in `ForceEditSession`)
+- ✅ Core `forceedit` package (DSF debiasing, Lab & zero-decode latent PAB, dual-encoder anchor sync, drop-in `ForceEditSession` with `passing="pixel" | "latent"`)
+- ✅ Revelio-compatible sparse acceleration (`ForceEditRevelioSession`, `--revelio`, up to `4.44×` DiT speed-up with clean progressive anchoring)
 - ✅ Multi-backbone DSF LoRA trainers (`FLUX.2-klein-4B/9B`, `flux-3-image-klein`, `FLUX.1-Kontext-dev`, `Fibo-2.0-edit-turbo`, `Qwen-Image-2.1-Turbo`, `Qwen-Image-Edit-2511`, `JoyAI-Image-Edit`, `SenseNova-U1.5/U1.6-8B-MoT`, `GLM-Image`)
-- ✅ Training-free baselines (`Emu Edit`, `VAE-LFA`, `FreqEdit`) and unit test suite (`tests/test_core.py`)
-- ✅ Pretrained ForceEdit DSF LoRA weights for **all 11 backbones across 4 architecture families** on [Hugging Face Hub (`ming0531/ForceEdit`)](https://huggingface.co/ming0531/ForceEdit) (`FLUX.2-klein-4B/9B`, `Fibo-2.0-edit-turbo`, `flux-3-image-klein`, `FLUX.1-Kontext-dev`, `Qwen-Image-Edit-2511`, `Qwen-Image-2.1-Turbo`, `JoyAI-Image-Edit`, `SenseNova-U1.5/U1.6-8B-MoT`, `GLM-Image`)
+- ✅ Training-free baselines (`Emu Edit`, `VAE-LFA`, `FreqEdit`), Lean 4 formal proofs (`proofs/AppendixA1.lean`), and unit test suite (`tests/test_core.py`)
+- ✅ Pretrained ForceEdit DSF LoRA weights for **all 11 backbones across 4 architecture families** + **Revelio-compatible manifest** on [Hugging Face Hub (`ming0531/ForceEdit`)](https://huggingface.co/ming0531/ForceEdit)
 
 ---
 
@@ -91,11 +93,9 @@ pipe = Flux2KleinPipeline.from_pretrained(
     torch_dtype=torch.bfloat16,
 ).to("cuda")
 
-# Optional: load & merge a pretrained DSF LoRA from Hugging Face (`ming0531/ForceEdit`) at zero extra latency.
-# Omit these lines to run in pure training-free PAB-only mode.
-# from huggingface_hub import hf_hub_download
-# lora_path = hf_hub_download("ming0531/ForceEdit", "flux2_klein_4b/pytorch_lora_weights.safetensors")
-# load_forceedit_lora(pipe, lora_path, scale=0.75, fuse=True)
+# Optional: download & fuse a pretrained DSF LoRA from Hugging Face (`ming0531/ForceEdit`) at zero extra latency.
+# Omit this line to run in pure training-free PAB-only mode.
+# load_forceedit_lora(pipe, "ming0531/ForceEdit", subfolder="flux2_klein_4b", scale=0.75, fuse=True)
 
 source = Image.open("source.png").convert("RGB")
 session = ForceEditSession(
@@ -106,7 +106,7 @@ session = ForceEditSession(
     pab_config=PABConfig(
         lambda_anchor=0.90,
         detector="lab",        # or "latent" for zero-decode latent mask detection
-        pixel_roundtrip=True,
+        passing="pixel",       # "pixel" (default pixel re-encoding) or "latent" (closed latent-only)
     ),
 )
 
@@ -118,29 +118,119 @@ frames = session.run_chain([
 ])
 ```
 
-### 2. Command-Line Inference
+### 2. Command-Line Inference (`pixel`, `latent`, and `--revelio`)
 
 ```bash
-# Training-free PAB-only mode on FLUX.2-klein-4B
+# 1) Training-free PAB-only mode (pixel re-encoding, default)
 python scripts/infer.py \
   --image path/to/source.png \
   --backbone 4b \
   --mode pab_only \
+  --passing pixel \
   --prompts \
     "Add a small potted fern on the wooden table." \
     "Keep the image as is." \
     "Change the sofa pillow to terracotta linen." \
   --out-dir outputs/demo_pab
 
-# Full ForceEdit (DSF LoRA + PAB) on FLUX.2-klein-9B
+# 2) Full ForceEdit directly from Hugging Face Hub (FLUX.2-klein-9B, pixel re-encoding)
 python scripts/infer.py \
   --image path/to/source.png \
   --backbone 9b \
   --mode forceedit \
-  --lora-path checkpoints/forceedit_klein9b/final \
-  --lora-scale 0.75 \
+  --lora-path ming0531/ForceEdit \
+  --lora-subfolder flux2_klein_9b \
+  --passing pixel \
   --chain-json examples/example_chain.json \
-  --out-dir outputs/demo_forceedit
+  --out-dir outputs/demo_forceedit_pixel
+
+# 3) Closed Latent-Only Passing (ForceEdit*, zero inter-turn VAE loss; add --lazy-decode for max speed)
+python scripts/infer.py \
+  --image path/to/source.png \
+  --backbone 9b \
+  --mode forceedit \
+  --lora-path ming0531/ForceEdit \
+  --lora-subfolder flux2_klein_9b \
+  --passing latent \
+  --detector latent \
+  --chain-json examples/example_chain.json \
+  --out-dir outputs/demo_forceedit_latent
+
+# 4) Revelio-Compatible Sparse Acceleration (ForceEdit + Revelio, up to 4.44x DiT speed-up)
+python scripts/infer.py \
+  --image path/to/source.png \
+  --backbone 9b \
+  --mode forceedit \
+  --lora-path ming0531/ForceEdit \
+  --lora-subfolder flux2_klein_9b \
+  --revelio \
+  --passing pixel \
+  --chain-json examples/example_chain.json \
+  --out-dir outputs/demo_forceedit_revelio
+```
+
+---
+
+## Choosing Between Pixel Re-Encoding (`pixel`) and Latent-Only (`latent`)
+
+ForceEdit supports **both** inter-turn passing regimes via `PABConfig(passing="pixel" | "latent")` (or CLI `--passing pixel` / `--passing latent` / `--latent-only`):
+
+| Criterion | `passing="pixel"` (Pixel Re-Encoding, **Default**) | `passing="latent"` (Closed Latent-Only, `ForceEdit*`) |
+|---|---|---|
+| **Inter-turn boundary** | `decode -> 8-bit PNG/RGB -> VAE encode` every turn | Stays inside VAE latent space (encode $I_0$ once; zero inter-turn VAE re-encoding) |
+| **Keep-turn background fidelity** | **41.8 dB PSNR / 0.0029 LPIPS** (LME-15, Klein-9B) | **59.9 dB PSNR / 0.0000 LPIPS** (lossless untouched tokens) |
+| **Add & Preserve (100×10)** | 32.04 dB PSNR · 0.929 SSIM · 0.016 LPIPS · 9.8% COA | **32.37 dB PSNR · 0.931 SSIM · 0.014 LPIPS · 10.2% COA** |
+| **Compatible architectures** | **All 4 families** (Latent DiT, Dual-Encoder, VAE-Free, Hybrid AR+DiT) | **Latent DiTs only** (`FLUX.2-klein-4B/9B`, `Fibo-2.0`, `FLUX.1-Kontext`) |
+| **Stateless APIs / UIs / external tools** | ✅ Full support (users can inspect, save PNG/JPEG, crop, inpaint, or switch models mid-chain) | ❌ Requires keeping the latent tensor live in memory on the same backbone & VAE |
+| **Speed** | Standard (`901 ms/turn` dense; `502 ms/turn` with `--revelio`) | **1.15–1.3× faster** dense (with `--detector latent --lazy-decode`), or **up to 4.4× DiT** with `--revelio` |
+
+**When to choose `passing="pixel"` (recommended default):**
+- **Interactive apps, web UIs, and stateless REST APIs**, where each turn receives a user-visible PNG/JPEG and returns a saved image without server-side latent session state.
+- **Human-in-the-loop or multi-tool pipelines**, where a user may crop, composite, paint masks, apply external filters, or switch between different editing models between turns.
+- **VAE-free or dual-encoder editors** (`SenseNova-U1.5/1.6`, `Qwen-Image-Edit`, `JoyAI`, `GLM-Image`), whose conditioning streams inherently consume pixel RGB inputs.
+- **Ultra-long mixed local + global chains (100–1,000+ turns)**, where CIE Lab dual-reference gating and codec-hardened DSF guarantee clean global resets and zero silent latent drift.
+
+**When to choose `passing="latent"` (`--latent-only`):**
+- **Automated, agentic, or batch single-backbone chains** on a latent DiT (`FLUX.2-klein-4B/9B`), where all turns execute inside one persistent GPU process and intermediate PNG/JPEG export is not required.
+- **Zero-codec-loss background preservation** on fine text, architectural lines, or product details where even a single VAE decode/encode cycle is undesirable (`~60 dB` keep PSNR, `0.0000` keep LPIPS).
+- **Lowest per-turn latency** when combined with `--detector latent --lazy-decode` (skips intermediate VAE encode & decode completely) and/or `--revelio`.
+
+> **Important caveat for `passing="latent"`:** Bypassing VAE re-encoding removes background codec noise, **not** operator-level color bias inside edited tokens. Over 1,000 consecutive active edits that revisit the foreground, uncalibrated latent-only editors (including closed latent `Revelio*`) still drift into orange burnout and purple skin — keep ForceEdit's **DSF LoRA** enabled in `latent` mode for long active chains.
+
+---
+
+## Revelio-Compatible Sparse Acceleration (`ForceEdit + Revelio`)
+
+Sparse-token routing (e.g. [Revelio](https://github.com/chih-hao-lin/revelio)) skips DiT compute on untouched tokens, while **ForceEdit** removes operator bias (DSF) and keeps the untouched copy source clean across pixel re-encoding (PAB). Because our `FLUX.2-klein-9B` DSF LoRA fuses linearly into the base transformer weights *before* attaching Revelio's predictor and executor LoRAs, both compose orthogonally with **zero extra training** and **zero third-party weight redistribution**:
+
+| Method (`FLUX.2-klein-9B`, 4 Steps, Pixel Re-Encoding) | 1024px DiT (Speed-up) | Active Tokens | VRAM | A&P PSNR@10 ↑ | A&P LPIPS@10 ↓ | COA@10 ↑ | Witch-1000 Wall ΔE ↓ | Witch-1000 T1k LPIPS ↓ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Dense ForceEdit (Ref.) | 2,139 ms (1.00×) | 100.0% | **34.2 GiB** | 32.21 | 0.0156 | **9.33%** | 20.11 | **0.576** |
+| Zero-Shot Sparse-PAB (`s1`, training-free) | 962 ms (2.22×) | 5.1% | 35.0 GiB | 32.67 | 0.0144 | 8.67% | — | — |
+| Official Revelio (`chih-hao-lin/revelio-klein-9b`) | 496 ms (4.31×) | 2.3% | 35.3 GiB | 20.17 | 0.3084 | **9.33%** | 37.07 | 0.735 |
+| Revelio + PAB (training-free) | 484 ms (4.42×) | **1.5%** | 35.3 GiB | **32.90** | **0.0140** | **9.33%** | **14.47** | 0.605 |
+| **ForceEdit + Revelio (Ours)** | **482 ms (4.44×)** | **1.5%** | 35.3 GiB | **32.90** | **0.0140** | **9.33%** | 14.91 | 0.598 |
+
+At `512×512` (LME-Local-15, Table 5), **ForceEdit + Revelio** runs at **`502 ms/turn`** (`0.56×` of dense `901 ms/turn`, `33.6 GiB` VRAM) on active edits. See the compatibility manifest on Hugging Face at [`ming0531/ForceEdit/flux2_klein_9b_revelio_compat`](https://huggingface.co/ming0531/ForceEdit/tree/main/flux2_klein_9b_revelio_compat).
+
+```python
+from PIL import Image
+from forceedit import ForceEditRevelioSession, PABConfig
+
+# Requires optional upstream `revelio` package (https://github.com/chih-hao-lin/revelio)
+# Fuses ForceEdit DSF LoRA from ming0531/ForceEdit first, then attaches chih-hao-lin/revelio-klein-9b.
+session = ForceEditRevelioSession.from_pretrained(
+    source_pil=Image.open("source.png").convert("RGB"),
+    forceedit_lora="ming0531/ForceEdit",
+    forceedit_subfolder="flux2_klein_9b",
+    revelio_weights="chih-hao-lin/revelio-klein-9b",
+    pab_config=PABConfig(lambda_anchor=0.90, passing="pixel"),  # or passing="latent"
+)
+frames = session.run_chain([
+    "Add a red umbrella leaning against the wooden bench.",
+    "Keep the image as is.",
+    "Remove the coffee cup from the table.",
+])
 ```
 
 ---
@@ -167,11 +257,15 @@ Zero-shot evaluation across our four core backbones (`512×512`, pixel-space re-
 | **FLUX.2-klein-4B** | Vanilla | 4 | 28.01 | 0.0330 | 5.45 | 0.3805 | 3.93 | 689 ms (100t) |
 | | PAB only (training-free) | 4 | 32.53 | 0.0143 | 3.42 | 0.3014 | **4.47** | 701 ms (100t) |
 | | **ForceEdit (Ours)** | **4** | **41.31** | **0.0038** | **1.23** | **0.2805** | **4.47** | **782 ms (1.13×)** |
-| **FLUX.2-klein-9B** | Vanilla | 4 | 29.07 | 0.0279 | 4.51 | 0.3906 | 4.11 | - |
+| **FLUX.2-klein-9B** | Vanilla | 4 | 29.07 | 0.0279 | 4.51 | 0.3906 | 4.11 | — |
+| | SpotEdit (Pixel) | 4 | 34.65 | 0.0148 | 2.66 | 0.3754 | 4.30 | — |
+| | Revelio (Pixel) | 4 | 35.17 | 0.0147 | 2.55 | 0.3791 | 4.25 | — |
 | | MT-OPSD (30-step LoRA) | 30 | 30.54 | 0.0349 | 4.00 | 0.4182 | 3.65 | 14.30 s (15.9×, 30t) |
 | | TailSteer (50-step full) | 50 | 32.83 | 0.0190 | 2.75 | 0.3758 | 4.35 | 19.68 s (21.8×, 30t) |
-| | **ForceEdit (Ours)** | **4** | **41.76** | **0.0029** | **1.19** | **0.3143** | **4.47** | **0.90 s (1.0×, 100t)** |
-| **Qwen-Image-Edit-2511** | Vanilla | 4 | 23.57 | 0.1835 | 7.70 | 0.4227 | 4.31 | - |
+| | **ForceEdit (Ours, Pixel)** | **4** | **41.76** | **0.0029** | **1.19** | **0.3143** | **4.47** | **0.90 s (1.0×, 100t)** |
+| | **ForceEdit + Revelio (Ours)** | **4** | — | — | — | — | — | **0.50 s (0.56×)** |
+| | **ForceEdit\* (Ours, Latent\*)** | **4** | **59.94** | **0.0000** | **0.02** | **0.3217** | **4.50** | — |
+| **Qwen-Image-Edit-2511** | Vanilla | 4 | 23.57 | 0.1835 | 7.70 | 0.4227 | 4.31 | — |
 | | MT-OPSD (30-step LoRA) | 30 | 27.75 | 0.0598 | 4.85 | 0.4428 | 4.35 | 17.77 s (13.7×, 30t) |
 | | **ForceEdit (Ours)** | **4** | **32.87** | **0.0546** | **3.32** | **0.3711** | **4.44** | **1.30 s (1.0×, 100t)** |
 | **SenseNova-U1.5-8B** | Vanilla | 8 | 29.47 | 0.0496 | 3.73 | 0.4695 | 4.14 | - |
@@ -180,9 +274,9 @@ Zero-shot evaluation across our four core backbones (`512×512`, pixel-space re-
 | | **ForceEdit (Ours)** | **8** | **43.82** | **0.0051** | **0.88** | 0.3206 | **4.40** | **1.09 s (1.0×, 100t)** |
 | **VINCIE-3B** (video) | Video-prior (10M videos) | 50 | 28.02 | 0.0711 | 4.94 | 0.5022 | 2.56 | 26.40 s (>18×, 30t; 49.1 s @ T30) |
 
-On **10-Turn Add & Preserve** (100 images × 10 cumulative edits), ForceEdit holds a flat #1 plateau on both `FLUX.2-klein-9B` (**+15.9 dB** over vanilla: `16.13 → 32.04 dB`, **3.852 DRS**, **9.96 CC**, `3.58 ΔE` at `9.80% COA@10`) and `SenseNova-U1.5-8B-MoT` (**+13.0 dB** over vanilla and **+3.02 dB** over MT Forcing: `29.15 dB` PSNR, **4.170 DRS**, `9.35 CC`, `0.877` SSIM at `78.00% COA@10` vs. MT Forcing's `10.10%`). On **ActiveEdit-1000** (1,000 consecutive active edits on `FLUX.2-klein-9B`), ForceEdit sustains `23.51 dB` PSNR, `0.813` SSIM, `0.068` DINOv2, `100.0%` edit adherence, and `4.13` DRS at Turn 1,000, while vanilla (`0.168` SSIM), MT Forcing (`0.253`), and Emu Edit (`0.517`) collapse.
+On **10-Turn Add & Preserve** (100 images × 10 cumulative pixel-re-encoded edits), ForceEdit holds a flat #1 plateau on both `FLUX.2-klein-9B` (**+15.9 dB** over vanilla: `16.13 → 32.04 dB`, **3.83 DRS**, **10.00 CC**, `3.58 ΔE` at `9.80% COA@10`) and `SenseNova-U1.5-8B-MoT` (**+13.0 dB** over vanilla and **+3.02 dB** over MT Forcing: `29.15 dB` PSNR, **4.170 DRS**, `9.35 CC`, `0.877` SSIM at `78.00% COA@10` vs. MT Forcing's `10.10%`). On **ActiveEdit-1000** (1,000 consecutive active edits on `SenseNova-U1.5-8B-MoT`), ForceEdit sustains `23.51 dB` PSNR, `0.813` SSIM, `0.068` DINOv2, `100.0%` edit adherence, and `4.13` DRS at Turn 1,000, while vanilla (`0.168` SSIM), MT Forcing (`0.253`), and Emu Edit (`0.517`) collapse. Lifting PAB zero-shot to 3D video latents (`Wan2.2-5B` and `LTX-2.5 22B` / EditAnything v2) likewise eliminates spatial collapse and flicker through 100 consecutive active video edits at constant VRAM, and composes orthogonally with Revelio Video (`1.78×–1.83×` DiT speed-up).
 
-<p align="center"><img src="docs/activeedit_1000.png" width="900" alt="ActiveEdit-1000: 1,000 consecutive active edits on FLUX.2-klein-9B"></p>
+<p align="center"><img src="docs/activeedit_1000.png" width="900" alt="ActiveEdit-1000: 1,000 consecutive active edits"></p>
 
 ---
 
@@ -272,9 +366,12 @@ ForceEdit/
 │   ├── image_ops.py              # Image/tensor/CIE-Lab conversions and turn strips
 │   ├── metrics.py                # Masked PSNR, CIE Lab ΔE, LPIPS, and DINOv2
 │   ├── pab.py                    # Progressive Anchor Blending (Lab/latent detectors & dual-encoder sync)
-│   ├── session.py                # Drop-in ForceEditSession for diffusers.Flux2KleinPipeline
+│   ├── revelio_compat.py         # Revelio-compatible sparse acceleration (ForceEditRevelioSession)
+│   ├── session.py                # Drop-in ForceEditSession (pixel re-encoding & closed latent-only)
 │   ├── solvers.py                # Rectified-flow ODE solvers (Euler, AB2) & curvature early stopping
 │   └── training.py               # Shared DSF training CLI, seeding, keep prompts, logging
+├── proofs/
+│   └── AppendixA1.lean           # Machine-checked Lean 4 proofs for Appendix A.1
 ├── scripts/
 │   ├── baselines.py              # Training-free baselines (Emu Edit, VAE-LFA, FreqEdit)
 │   ├── infer.py                  # Single-command multi-turn inference CLI

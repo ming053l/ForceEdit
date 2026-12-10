@@ -11,12 +11,14 @@ from forceedit import (
     PABConfig,
     ProgressiveAnchor,
     blend_dual_encoder_rgb,
+    compose_sparse_anchor,
     compute_dmd_target,
     compute_otsu_background_mask,
     debias_teacher_prediction,
     detect_latent_edit_mask,
     detect_latent_edit_mask_tensor,
     integrate_rectified_flow,
+    resolve_forceedit_subfolder,
     sample_exit_step,
     update_dual_encoder_anchors,
 )
@@ -242,6 +244,48 @@ def test_adaptive_lambda_spatially_varying_blending():
     assert torch.allclose(anchor.token_confidence, torch.ones_like(anchor.token_confidence))
 
 
+def test_passing_modes_and_revelio_sparse_anchor_composition():
+    # Default config uses pixel re-encoding
+    cfg_def = PABConfig()
+    assert cfg_def.passing == "pixel" and cfg_def.pixel_roundtrip is True
+
+    # First-class latent-only passing syncs legacy alias
+    cfg_lat = PABConfig(passing="latent")
+    assert cfg_lat.passing == "latent" and cfg_lat.pixel_roundtrip is False
+
+    # Legacy pixel_roundtrip=False still maps cleanly to passing="latent"
+    cfg_legacy = PABConfig(pixel_roundtrip=False)
+    assert cfg_legacy.passing == "latent" and cfg_legacy.pixel_roundtrip is False
+
+    # Conflicting combination raises ValueError
+    raised = False
+    try:
+        PABConfig(passing="latent", pixel_roundtrip=True)
+    except ValueError:
+        raised = True
+    assert raised, "Conflicting passing='latent' and pixel_roundtrip=True must raise ValueError"
+
+    # Sparse anchor composition copies untouched tokens from clean z_anchor, active from z_raw
+    z_anchor = torch.zeros(1, 16, 8, dtype=torch.bfloat16)
+    z_raw = torch.full((1, 16, 8), 3.5, dtype=torch.bfloat16)
+    k = torch.zeros(16, dtype=torch.uint8)
+    k[[2, 5, 11]] = 4
+    z_out = compose_sparse_anchor(z_anchor, z_raw, k)
+    assert z_out.dtype == torch.bfloat16
+    assert torch.allclose(z_out[:, [2, 5, 11]], z_raw[:, [2, 5, 11]])
+    untouched = [i for i in range(16) if i not in (2, 5, 11)]
+    assert torch.allclose(z_out[:, untouched], z_anchor[:, untouched])
+
+    # Zero-edit mask preserves anchor identically
+    z_keep = compose_sparse_anchor(z_anchor, z_raw, torch.zeros(16, dtype=torch.uint8))
+    assert torch.allclose(z_keep, z_anchor)
+
+    # Subfolder alias resolves HF Revelio-compat manifest cleanly to canonical DSF LoRA
+    assert resolve_forceedit_subfolder("flux2_klein_9b_revelio_compat") == "flux2_klein_9b"
+    assert resolve_forceedit_subfolder("flux2_klein_9b") == "flux2_klein_9b"
+    assert resolve_forceedit_subfolder(None) is None
+
+
 if __name__ == "__main__":
     test_debias_recovers_exact_uniform_bias_latent()
     test_debias_recovers_uniform_rgb_bias_vae_free()
@@ -253,5 +297,6 @@ if __name__ == "__main__":
     test_pure_tensor_latent_detector_zero_sync_and_isolated_speck_pruning()
     test_ab2_solver_and_curvature_early_stopping()
     test_adaptive_lambda_spatially_varying_blending()
+    test_passing_modes_and_revelio_sparse_anchor_composition()
     test_dual_encoder_anchor_and_metrics()
     print("ALL CORE TESTS PASSED!")

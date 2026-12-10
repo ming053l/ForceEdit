@@ -19,18 +19,27 @@ from .pab import (
     should_reset_global_anchor,
     update_dual_encoder_anchors,
 )
+from .revelio_compat import (
+    DEFAULT_REVELIO_WEIGHTS,
+    ForceEditRevelioSession,
+    compose_sparse_anchor,
+    resolve_forceedit_subfolder,
+)
 from .session import ForceEditSession
 from .solvers import integrate_rectified_flow
 
 __version__ = "1.0.0"
 
 __all__ = [
+    "DEFAULT_REVELIO_WEIGHTS",
     "DSFConfig",
     "Flux2KleinBackend",
+    "ForceEditRevelioSession",
     "ForceEditSession",
     "PABConfig",
     "ProgressiveAnchor",
     "blend_dual_encoder_rgb",
+    "compose_sparse_anchor",
     "compute_dmd_target",
     "compute_lab_pab_tensor",
     "compute_otsu_background_mask",
@@ -41,6 +50,7 @@ __all__ = [
     "export_diffusers_lora",
     "integrate_rectified_flow",
     "load_forceedit_lora",
+    "resolve_forceedit_subfolder",
     "sample_exit_step",
     "should_reset_global_anchor",
     "update_dual_encoder_anchors",

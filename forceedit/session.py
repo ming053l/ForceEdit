@@ -55,6 +55,7 @@ class ForceEditSession:
         ) = self.backend.encode_image(img0)
         self._single_img_ids = torch.cat([self.latent_ids, self._single_cond_ids], dim=1)
         self.cur_pil = tensor_to_pil(img0)
+        self._anc_pil: Optional[Image.Image] = None
         self.turn_idx = 0
 
         self.anchor = ProgressiveAnchor(
@@ -65,6 +66,18 @@ class ForceEditSession:
             w_lat=self.w_lat,
             config=self.cfg,
             init_tensor=img0,
+        )
+
+    @property
+    def passing(self) -> str:
+        """Active inter-turn passing regime (`'pixel'` or `'latent'`)."""
+        return self.cfg.passing
+
+    def _use_latent_anchor_commit(self) -> bool:
+        return (
+            self.cfg.passing == "latent"
+            and self.cfg.latent_anchor_commit
+            and (self.cfg.adaptive_lambda or self.cfg.lambda_anchor > 0.0)
         )
 
     @property
@@ -115,8 +128,12 @@ class ForceEditSession:
     ) -> Optional[Image.Image]:
         """Execute one anchored edit turn and update the progressive anchor.
 
-        When `detector="latent"`, `pixel_roundtrip=False`, and `decode_output=False`, intermediate
-        VAE decoding is skipped completely (call `decode_current()` at the end of the chain).
+        - Under `passing="pixel"` (default), outputs cross an 8-bit pixel re-encoding boundary
+          (`decode -> uint8 -> encode`) every turn.
+        - Under `passing="latent"` (`ForceEdit*`), latents stay inside the VAE space with zero
+          inter-turn VAE re-encoding; untouched tokens preserve the clean progressive anchor
+          losslessly (and with `detector="latent"` + `decode_output=False`, intermediate VAE
+          decoding is skipped completely until `decode_current()` is called).
         """
         if prompt_embeds is None:
             if prompt is None:
@@ -164,56 +181,93 @@ class ForceEditSession:
             img_ids=img_ids,
         )
 
-        # Zero-decode fast path when latent detector + latent pass + lazy decode are all active
+        # Zero-decode fast path when latent detector + closed latent passing + lazy decode are all active
         need_decode = (
             decode_output
-            or self.cfg.pixel_roundtrip
+            or self.cfg.passing == "pixel"
             or self.cfg.detector == "lab"
             or external_edit_mask is not None
         )
+        commit_anchor_out = self._use_latent_anchor_commit()
 
         if not need_decode:
-            next_packed = out_packed
-            next_grid = self.backend.pipe._unpack_latents_with_ids(
-                out_packed.to(self.backend.vae.dtype), self.latent_ids, self.h_lat, self.w_lat
-            )
             self.anchor.commit_turn(
                 turn_num=self.turn_idx + 1,
                 z_prev=self.cur_packed,
-                z_cur=next_packed,
+                z_cur=out_packed,
             )
+            next_packed = self.anchor.z_anchor.clone() if commit_anchor_out else out_packed
+            next_grid = self.backend.pipe._unpack_latents_with_ids(
+                next_packed.to(self.backend.vae.dtype), self.latent_ids, self.h_lat, self.w_lat
+            )
+            self._anc_pil = None
             self.cur_grid = next_grid
             self.cur_packed = next_packed
             self.turn_idx += 1
             return None
 
-        out_tensor = self.backend.decode_packed(out_packed, self.latent_ids, self.h_lat, self.w_lat)
-        out_q = quantize_tensor_u8(out_tensor)
-        if self.cfg.pixel_roundtrip:
-            next_grid, next_packed, _, _, _, _ = self.backend.encode_image(out_q.to(self.backend.vae.dtype))
-        else:
-            next_packed = out_packed
-            next_grid = self.backend.pipe._unpack_latents_with_ids(
-                out_packed.to(self.backend.vae.dtype), self.latent_ids, self.h_lat, self.w_lat
+        cand_tensor = self.backend.decode_packed(out_packed, self.latent_ids, self.h_lat, self.w_lat)
+        # Bit-exact 8-bit quantization directly on GPU avoids CPU PIL->numpy->GPU bounce
+        cand_q = quantize_tensor_u8(cand_tensor)
+        cand_pil = tensor_to_pil(cand_q)
+
+        if self.cfg.passing == "pixel":
+            next_grid, next_packed, _, _, _, _ = self.backend.encode_image(cand_q.to(self.backend.vae.dtype))
+            self.anchor.commit_turn(
+                turn_num=self.turn_idx + 1,
+                z_prev=self.cur_packed,
+                z_cur=next_packed,
+                prev_pil=self.cur_pil,
+                cur_pil=cand_pil,
+                external_edit_mask=external_edit_mask,
+                cur_tensor=cand_q,
             )
-
-        out_pil = tensor_to_pil(out_q)
-
-        self.anchor.commit_turn(
-            turn_num=self.turn_idx + 1,
-            z_prev=self.cur_packed,
-            z_cur=next_packed,
-            prev_pil=self.cur_pil,
-            cur_pil=out_pil,
-            external_edit_mask=external_edit_mask,
-            cur_tensor=out_q,
-        )
+            out_pil = cand_pil
+        else:
+            is_reset = self.anchor.commit_turn(
+                turn_num=self.turn_idx + 1,
+                z_prev=self.cur_packed,
+                z_cur=out_packed,
+                prev_pil=self.cur_pil,
+                cur_pil=cand_pil,
+                external_edit_mask=external_edit_mask,
+                cur_tensor=cand_q,
+            )
+            if commit_anchor_out:
+                next_packed = self.anchor.z_anchor.clone()
+                if is_reset:
+                    out_pil = cand_pil
+                    self._anc_pil = cand_pil
+                elif self.anchor.last_edit_frac <= 0.0:
+                    # Keep / zero-edit turn in closed latent passing: emit exact cached anchor frame
+                    if self._anc_pil is None:
+                        anc_q = quantize_tensor_u8(
+                            self.backend.decode_packed(next_packed, self.latent_ids, self.h_lat, self.w_lat)
+                        )
+                        self._anc_pil = tensor_to_pil(anc_q)
+                        self.anchor.sync_reference_frame(cur_pil=self._anc_pil, cur_tensor=anc_q)
+                    out_pil = self._anc_pil
+                else:
+                    anc_q = quantize_tensor_u8(
+                        self.backend.decode_packed(next_packed, self.latent_ids, self.h_lat, self.w_lat)
+                    )
+                    out_pil = tensor_to_pil(anc_q)
+                    self._anc_pil = out_pil
+                    self.anchor.sync_reference_frame(cur_pil=out_pil, cur_tensor=anc_q)
+            else:
+                next_packed = out_packed
+                out_pil = cand_pil
+            next_grid = self.backend.pipe._unpack_latents_with_ids(
+                next_packed.to(self.backend.vae.dtype), self.latent_ids, self.h_lat, self.w_lat
+            )
 
         self.cur_grid = next_grid
         self.cur_packed = next_packed
         self.cur_pil = out_pil
         self.turn_idx += 1
 
+        if not decode_output:
+            return None
         if self.return_original_size and out_pil.size != self.orig_size:
             return out_pil.resize(self.orig_size, Image.LANCZOS)
         return out_pil

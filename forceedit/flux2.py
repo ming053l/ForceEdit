@@ -36,17 +36,40 @@ def discover_flux2_lora_targets(transformer: nn.Module) -> List[str]:
     )
 
 
-def load_forceedit_lora(pipe, lora_path: str | Path, scale: float = 0.75, fuse: bool = True) -> None:
-    """Load and optionally fuse a ForceEdit DSF LoRA checkpoint into any `Flux2KleinPipeline`."""
-    path = Path(lora_path)
+def load_forceedit_lora(
+    pipe,
+    lora_path: str | Path,
+    scale: float = 0.75,
+    fuse: bool = True,
+    subfolder: Optional[str] = None,
+    weight_name: Optional[str] = None,
+) -> None:
+    """Load and optionally fuse a ForceEdit DSF LoRA checkpoint into any `Flux2KleinPipeline`.
+
+    Accepts a local `.safetensors` file, a local checkpoint directory, or a Hugging Face Hub
+    repository ID (e.g. `lora_path="ming0531/ForceEdit", subfolder="flux2_klein_9b"`).
+    """
+    raw = str(lora_path)
+    path = Path(raw)
+    load_kwargs = {"adapter_name": "forceedit"}
     if path.is_file():
-        pipe.load_lora_weights(str(path.parent), weight_name=path.name, adapter_name="forceedit")
+        pipe.load_lora_weights(str(path.parent), weight_name=path.name, **load_kwargs)
     else:
-        pipe.load_lora_weights(str(path), adapter_name="forceedit")
-    pipe.set_adapters(["forceedit"], adapter_weights=[float(scale)])
+        if subfolder:
+            load_kwargs["subfolder"] = subfolder
+        if weight_name:
+            load_kwargs["weight_name"] = weight_name
+        elif not path.exists():
+            # Default filename on Hugging Face Hub repos such as ming0531/ForceEdit
+            load_kwargs["weight_name"] = "pytorch_lora_weights.safetensors"
+        pipe.load_lora_weights(raw, **load_kwargs)
+
     if fuse:
-        pipe.fuse_lora(lora_scale=float(scale))
+        # Fuse directly with lora_scale (do not pre-scale via set_adapters to avoid double scaling)
+        pipe.fuse_lora(adapter_names=["forceedit"], lora_scale=float(scale))
         pipe.unload_lora_weights()
+    else:
+        pipe.set_adapters(["forceedit"], adapter_weights=[float(scale)])
 
 
 def export_diffusers_lora(
@@ -134,8 +157,17 @@ class Flux2KleinBackend:
             backend.load_base_teacher(aux_lora_rank=aux_lora_rank)
         return backend
 
-    def load_lora(self, lora_path: str | Path, scale: float = 0.75, fuse: bool = True) -> None:
-        load_forceedit_lora(self.pipe, lora_path, scale=scale, fuse=fuse)
+    def load_lora(
+        self,
+        lora_path: str | Path,
+        scale: float = 0.75,
+        fuse: bool = True,
+        subfolder: Optional[str] = None,
+        weight_name: Optional[str] = None,
+    ) -> None:
+        load_forceedit_lora(
+            self.pipe, lora_path, scale=scale, fuse=fuse, subfolder=subfolder, weight_name=weight_name
+        )
 
     def attach_student_lora(self, rank: int = 16, alpha: Optional[int] = None, adapter_name: str = "default") -> None:
         cfg = LoraConfig(
@@ -345,9 +377,18 @@ class Flux2KleinBackend:
         height: int = 512,
         num_steps: int = 4,
         seed: int = 42,
-        pixel_roundtrip: bool = True,
+        passing: str = "pixel",
+        pixel_roundtrip: Optional[bool] = None,
     ) -> List[Image.Image]:
-        """Run a multi-turn chain without PAB anchoring (vanilla or DSF-only)."""
+        """Run a multi-turn chain without PAB anchoring (vanilla or DSF-only).
+
+        Args:
+            passing: `"pixel"` (default pixel re-encoding) or `"latent"` (closed latent-only).
+            pixel_roundtrip: Optional deprecated alias synced with `passing`.
+        """
+        if passing not in ("pixel", "latent"):
+            raise ValueError(f"Unsupported passing mode '{passing}'; expected 'pixel' or 'latent'.")
+        use_pixel = (passing == "pixel") if pixel_roundtrip is None else bool(pixel_roundtrip)
         img0 = pil_to_tensor(source_pil, width, height, self.device, self.vae.dtype)
         _, cur_packed, latent_ids, cond_ids, h_lat, w_lat = self.encode_image(img0)
         img_ids = torch.cat([latent_ids, cond_ids], dim=1)
@@ -362,7 +403,7 @@ class Flux2KleinBackend:
             out_pil = tensor_to_pil(out_q)
             frames.append(out_pil)
             if idx + 1 < len(instructions):
-                if pixel_roundtrip:
+                if use_pixel:
                     _, cur_packed, _, _, _, _ = self.encode_image(out_q.to(self.vae.dtype))
                 else:
                     cur_packed = out_packed
