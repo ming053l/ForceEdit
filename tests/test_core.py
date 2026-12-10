@@ -9,9 +9,12 @@ import torch
 
 from forceedit import (
     PABConfig,
+    Progressive3DAnchor,
     ProgressiveAnchor,
     blend_dual_encoder_rgb,
+    compose_sparse_3d_anchor,
     compose_sparse_anchor,
+    compute_3d_lab_dual_mask,
     compute_dmd_target,
     compute_otsu_background_mask,
     debias_teacher_prediction,
@@ -280,10 +283,44 @@ def test_passing_modes_and_revelio_sparse_anchor_composition():
     z_keep = compose_sparse_anchor(z_anchor, z_raw, torch.zeros(16, dtype=torch.uint8))
     assert torch.allclose(z_keep, z_anchor)
 
-    # Subfolder alias resolves HF Revelio-compat manifest cleanly to canonical DSF LoRA
+    # Subfolder alias resolves HF Revelio-compat manifests cleanly to canonical DSF LoRA
     assert resolve_forceedit_subfolder("flux2_klein_9b_revelio_compat") == "flux2_klein_9b"
+    assert resolve_forceedit_subfolder("flux1_kontext_dev_revelio_compat") == "flux1_kontext_dev"
     assert resolve_forceedit_subfolder("flux2_klein_9b") == "flux2_klein_9b"
     assert resolve_forceedit_subfolder(None) is None
+
+
+def test_3d_video_pab_mask_and_sparse_anchor():
+    # 9 frames x 64x64 video -> latent_grid=(3, 4, 4), N=48
+    t_len, h, w = 9, 64, 64
+    prev = np.full((t_len, h, w, 3), 120, dtype=np.uint8)
+    anc = prev.copy()
+    cand = prev.copy()
+    # Isolated 1-frame flicker noise should be rejected by 3x3x3 spatiotemporal median
+    cand[4, 4:12, 4:12] = [245, 30, 30]
+    m_flicker = compute_3d_lab_dual_mask(prev, anc, cand, latent_grid=(3, 4, 4), spatial_stride=2)
+    assert m_flicker.shape == (1, 48, 1)
+    assert m_flicker.max().item() < 0.05, "Single-frame flicker speckle should be suppressed by 3D median filter"
+
+    # Persistent multi-frame local edit across frames 2..7 should commit cleanly
+    cand_edit = prev.copy()
+    cand_edit[2:8, 24:56, 24:56] = [240, 40, 40]
+    m_edit = compute_3d_lab_dual_mask(prev, anc, cand_edit, latent_grid=(3, 4, 4), spatial_stride=2)
+    assert 0.05 < m_edit.mean().item() < 0.75
+
+    # Progressive3DAnchor blends and commits cleanly, and 3D sparse compose protects untouched tokens
+    z0 = torch.zeros(48, 8)
+    z_raw = torch.full((48, 8), 2.0)
+    anc3d = Progressive3DAnchor(z0, latent_grid=(3, 4, 4), config=PABConfig(lambda_anchor=0.90))
+    assert anc3d.commit_turn(z_raw, prev, anc, cand_edit)
+    assert 0.0 < anc3d.z_anchor.mean().item() < 1.5
+
+    mask_3d = np.zeros((3, 4, 4), dtype=bool)
+    mask_3d[1, 2:4, 2:4] = True
+    z_comp = compose_sparse_3d_anchor(z0, z_raw, mask_3d)
+    assert z_comp.shape == (48, 8)
+    assert torch.allclose(z_comp[mask_3d.reshape(-1)], z_raw[mask_3d.reshape(-1)])
+    assert torch.allclose(z_comp[~mask_3d.reshape(-1)], z0[~mask_3d.reshape(-1)])
 
     # load_training_chains resolves relative source_path against the JSON's parent dir
     import json, tempfile
@@ -313,5 +350,6 @@ if __name__ == "__main__":
     test_ab2_solver_and_curvature_early_stopping()
     test_adaptive_lambda_spatially_varying_blending()
     test_passing_modes_and_revelio_sparse_anchor_composition()
+    test_3d_video_pab_mask_and_sparse_anchor()
     test_dual_encoder_anchor_and_metrics()
     print("ALL CORE TESTS PASSED!")

@@ -20,26 +20,42 @@ from .pab import (
     update_dual_encoder_anchors,
 )
 from .revelio_compat import (
+    DEFAULT_REVELIO_KONTEXT_WEIGHTS,
     DEFAULT_REVELIO_WEIGHTS,
+    ForceEditRevelioKontextSession,
     ForceEditRevelioSession,
     compose_sparse_anchor,
     resolve_forceedit_subfolder,
 )
 from .session import ForceEditSession
 from .solvers import integrate_rectified_flow
+from .video_pab import (
+    DEFAULT_REVELIO_VIDEO_WEIGHTS,
+    ForceEditRevelioVideoSession,
+    Progressive3DAnchor,
+    compose_sparse_3d_anchor,
+    compute_3d_lab_dual_mask,
+)
 
 __version__ = "1.0.0"
 
 __all__ = [
+    "DEFAULT_REVELIO_KONTEXT_WEIGHTS",
+    "DEFAULT_REVELIO_VIDEO_WEIGHTS",
     "DEFAULT_REVELIO_WEIGHTS",
     "DSFConfig",
     "Flux2KleinBackend",
+    "ForceEditRevelioKontextSession",
     "ForceEditRevelioSession",
+    "ForceEditRevelioVideoSession",
     "ForceEditSession",
     "PABConfig",
+    "Progressive3DAnchor",
     "ProgressiveAnchor",
     "blend_dual_encoder_rgb",
+    "compose_sparse_3d_anchor",
     "compose_sparse_anchor",
+    "compute_3d_lab_dual_mask",
     "compute_dmd_target",
     "compute_lab_pab_tensor",
     "compute_otsu_background_mask",

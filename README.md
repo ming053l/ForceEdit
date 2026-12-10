@@ -43,16 +43,18 @@ Few-step rectified-flow editors face a sharp stability–plasticity dilemma in m
 
 ### News
 
-- **2026-12** Added first-class **`--passing pixel | latent`** closed latent-only mode (`ForceEdit*`), **Revelio-compatible sparse acceleration** (`ForceEditRevelioSession` / `--revelio`, up to `4.44×` DiT speed-up), and all **11 open-weight DSF LoRAs** on [Hugging Face (`ming0531/ForceEdit`)](https://huggingface.co/ming0531/ForceEdit).
+- **2026-12** Launched our **[Live ZeroGPU Demo Space](https://huggingface.co/spaces/ming0531/ForceEdit)** and full **[Hugging Face Collection](https://huggingface.co/collections/ming0531/forceedit-6b1a75d1be8386b11617dc6f)** (11-backbone Model Zoo, standalone per-backbone repos, `MagicBrush-80` Dataset Viewer, and training-free `ForceEdit-Video-3D-PAB`).
+- **2026-12** Added **full 3-way Revelio compatibility** (`ForceEditRevelioSession` for `FLUX.2-klein-9B`, `ForceEditRevelioKontextSession` for `FLUX.1-Kontext-dev`, and zero-shot `ForceEditRevelioVideoSession` / `Progressive3DAnchor` for `LTX-2.5 22B` EditAnything v2) plus first-class **`--passing pixel | latent`** mode (`ForceEdit*`).
 - **2026-12** Released the `forceedit` Python package, multi-backbone DSF training scripts, training-free PAB plug-in, and interactive [Project Page](https://ming053l.github.io/ForceEdit/).
 
 ### Release Checklist
 
 - ✅ Core `forceedit` package (DSF debiasing, Lab & zero-decode latent PAB, dual-encoder anchor sync, drop-in `ForceEditSession` with `passing="pixel" | "latent"`)
-- ✅ Revelio-compatible sparse acceleration (`ForceEditRevelioSession`, `--revelio`, up to `4.44×` DiT speed-up with clean progressive anchoring)
+- ✅ **Zero-shot 3D Video PAB** (`forceedit/video_pab.py`: `Progressive3DAnchor`, `compute_3d_lab_dual_mask`, `ForceEditRevelioVideoSession` for `Wan2.2-5B` & `LTX-2.5 22B`)
+- ✅ **Full 3-way Revelio-compatible sparse acceleration** (`Klein-9B` up to `4.44×` DiT, `Kontext-dev`, and `LTX-2.5` Video `1.78×–1.83×` DiT with clean progressive anchoring)
 - ✅ Multi-backbone DSF LoRA trainers (`FLUX.2-klein-4B/9B`, `flux-3-image-klein`, `FLUX.1-Kontext-dev`, `Fibo-2.0-edit-turbo`, `Qwen-Image-2.1-Turbo`, `Qwen-Image-Edit-2511`, `JoyAI-Image-Edit`, `SenseNova-U1.5/U1.6-8B-MoT`, `GLM-Image`)
 - ✅ Training-free baselines (`Emu Edit`, `VAE-LFA`, `FreqEdit`), Lean 4 formal proofs (`proofs/AppendixA1.lean`), and unit test suite (`tests/test_core.py`)
-- ✅ Pretrained ForceEdit DSF LoRA weights for **all 11 backbones across 4 architecture families** + **Revelio-compatible manifest** on [Hugging Face Hub (`ming0531/ForceEdit`)](https://huggingface.co/ming0531/ForceEdit)
+- ✅ Complete [Hugging Face Collection](https://huggingface.co/collections/ming0531/forceedit-6b1a75d1be8386b11617dc6f): [Live ZeroGPU Space](https://huggingface.co/spaces/ming0531/ForceEdit), all **11 open-weight LoRAs** ([`ming0531/ForceEdit`](https://huggingface.co/ming0531/ForceEdit)), standalone core & video repos, and [`MagicBrush-80`](https://huggingface.co/datasets/ming0531/ForceEdit-MagicBrush-80) dataset
 
 ---
 
@@ -183,9 +185,17 @@ ForceEdit supports **both** inter-turn passing regimes via `PABConfig(passing="p
 
 ---
 
-## Revelio-Compatible Sparse Acceleration (`ForceEdit + Revelio`)
+## Revelio-Compatible Sparse Acceleration (Image & 3D Video)
 
-Sparse-token routing (e.g. [Revelio](https://github.com/chih-hao-lin/revelio)) skips DiT compute on untouched tokens, while **ForceEdit** removes operator bias (DSF) and keeps the untouched copy source clean across pixel re-encoding (PAB). Because our `FLUX.2-klein-9B` DSF LoRA fuses linearly into the base transformer weights *before* attaching Revelio's predictor and executor LoRAs, both compose orthogonally with **zero extra training** and **zero third-party weight redistribution**:
+Sparse-token routing (e.g. [Revelio](https://github.com/chih-hao-lin/revelio)) skips DiT compute on untouched tokens, while **ForceEdit** removes operator bias (DSF) and keeps the untouched copy source clean across pixel re-encoding (PAB / 3D-PAB). ForceEdit is **1-to-1 compatible with all three official Revelio models**—fusing our DSF LoRA linearly into base weights before attaching Revelio's predictor/executor LoRAs (or plugging in training-free 3D-PAB on video), with **zero extra training** and **zero third-party weight redistribution**:
+
+| Modality | Official Revelio Repo | ForceEdit Companion Repo | Python Session Class | Inter-Turn Passing | Key Speed-up & Stabilization |
+|---|---|---|---|---|---|
+| **Image (4-step)** | [`chih-hao-lin/revelio-klein-9b`](https://huggingface.co/chih-hao-lin/revelio-klein-9b) | [`ming0531/ForceEdit-FLUX2-klein-9B`](https://huggingface.co/ming0531/ForceEdit-FLUX2-klein-9B) | `ForceEditRevelioSession` | `pixel` / `latent` | **4.44× DiT** (`482 ms` @ 1024px; `502 ms` @ 512px) · **+12.73 dB** A&P PSNR |
+| **Image (28-step)** | [`chih-hao-lin/revelio-kontext-dev`](https://huggingface.co/chih-hao-lin/revelio-kontext-dev) | [`ming0531/ForceEdit-FLUX1-Kontext-dev`](https://huggingface.co/ming0531/ForceEdit-FLUX1-Kontext-dev) | `ForceEditRevelioKontextSession` | `pixel` / `latent` | Fused DSF LoRA + PAB clean copy source (`T200 CLIP-I 0.397 → 0.868`) |
+| **Video (73f, 8-step)** | [`chih-hao-lin/revelio-ltx2-editanything`](https://huggingface.co/chih-hao-lin/revelio-ltx2-editanything) | [`ming0531/ForceEdit-Video-3D-PAB`](https://huggingface.co/ming0531/ForceEdit-Video-3D-PAB) | `ForceEditRevelioVideoSession` | `pixel` / `latent` | **1.78×–1.83× DiT** (`4.08 s`) · **+19.23 dB** T100 PSNR · **-92.5%** flicker (**0 extra weights**) |
+
+### Image: `FLUX.2-klein-9B` (`ForceEdit + Revelio`, 1024px)
 
 | Method (`FLUX.2-klein-9B`, 4 Steps, Pixel Re-Encoding) | 1024px DiT (Speed-up) | Active Tokens | VRAM | A&P PSNR@10 ↑ | A&P LPIPS@10 ↓ | COA@10 ↑ | Witch-1000 Wall ΔE ↓ | Witch-1000 T1k LPIPS ↓ |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -195,26 +205,53 @@ Sparse-token routing (e.g. [Revelio](https://github.com/chih-hao-lin/revelio)) s
 | Revelio + PAB (training-free) | 484 ms (4.42×) | **1.5%** | 35.3 GiB | **32.90** | **0.0140** | **9.33%** | **14.47** | 0.605 |
 | **ForceEdit + Revelio (Ours)** | **482 ms (4.44×)** | **1.5%** | 35.3 GiB | **32.90** | **0.0140** | **9.33%** | 14.91 | 0.598 |
 
-At `512×512` (LME-Local-15, Table 5), **ForceEdit + Revelio** runs at **`502 ms/turn`** (`0.56×` of dense `901 ms/turn`, `33.6 GiB` VRAM) on active edits. See the compatibility manifest on Hugging Face at [`ming0531/ForceEdit/flux2_klein_9b_revelio_compat`](https://huggingface.co/ming0531/ForceEdit/tree/main/flux2_klein_9b_revelio_compat).
+### Video: Zero-Shot 3D-PAB + Revelio Video (`LTX-2.5 22B` EditAnything v2, 73f × 704×384)
+
+| Method (`LTX-2.5 22B`, Pixel Re-Encoding, `painter` 0 Keep Turns) | DiT Time (Speed-up) | Active Tokens | Peak VRAM | T10 PSNR ↑ / LPIPS ↓ | T100 PSNR ↑ / LPIPS ↓ | T100 Flicker ↓ |
+|---|---:|---:|---:|---:|---:|---:|
+| Dense EditAnything v2 (Vanilla) | 7.46 s (1.00×) | 100.0% | 24.4 GiB | 18.67 / 0.1489 | 6.86 / 0.4535 | 46.84 |
+| Dense EditAnything v2 + **3D-PAB (Ours)** | 7.47 s (1.00×) | 100.0% | **24.5 GiB** | **30.65 / 0.0086** | 25.19 / 0.0253 | 2.66 |
+| Official Revelio Video (`revelio-ltx2-editanything`) | 4.28 s (1.74×) | 42.7% | 25.5 GiB | 19.83 / 0.1297 | 8.40 / 0.3572 | 31.71 |
+| **Revelio Video + 3D-PAB (Ours, Training-Free)** | **4.08 s (1.83×)** | **41.5%** | 25.5 GiB | 29.59 / 0.0110 | **27.63 / 0.0140** | **2.39** |
 
 ```python
 from PIL import Image
-from forceedit import ForceEditRevelioSession, PABConfig
+from forceedit import (
+    ForceEditRevelioSession,
+    ForceEditRevelioKontextSession,
+    ForceEditRevelioVideoSession,
+    PABConfig,
+)
 
-# Requires optional upstream `revelio` package (https://github.com/chih-hao-lin/revelio)
-# Fuses ForceEdit DSF LoRA from ming0531/ForceEdit first, then attaches chih-hao-lin/revelio-klein-9b.
+# 1) Image: FLUX.2-klein-9B (4 steps, up to 4.44x DiT speed-up)
 session = ForceEditRevelioSession.from_pretrained(
     source_pil=Image.open("source.png").convert("RGB"),
-    forceedit_lora="ming0531/ForceEdit",
-    forceedit_subfolder="flux2_klein_9b",
+    forceedit_lora="ming0531/ForceEdit-FLUX2-klein-9B",
     revelio_weights="chih-hao-lin/revelio-klein-9b",
     pab_config=PABConfig(lambda_anchor=0.90, passing="pixel"),  # or passing="latent"
 )
-frames = session.run_chain([
-    "Add a red umbrella leaning against the wooden bench.",
-    "Keep the image as is.",
-    "Remove the coffee cup from the table.",
+frames = session.run_chain(["Add a red umbrella.", "Keep the image as is.", "Remove the coffee cup."])
+
+# 2) Image: FLUX.1-Kontext-dev (28 steps)
+ksess = ForceEditRevelioKontextSession.from_pretrained(
+    source_pil=Image.open("source.png").convert("RGB"),
+    forceedit_lora="ming0531/ForceEdit-FLUX1-Kontext-dev",
+    revelio_weights="chih-hao-lin/revelio-kontext-dev",
+    pab_config=PABConfig(lambda_anchor=0.90, passing="pixel"),
+)
+kframes = ksess.run_chain(["Add sunglasses to the portrait.", "Change the jacket to olive green."])
+
+# 3) Video: Zero-shot 3D-PAB on LTX-2.5 22B EditAnything v2 (73 frames, 1.83x DiT, 0 extra weights)
+vsess = ForceEditRevelioVideoSession.from_pretrained(
+    source_video="input.mp4",
+    revelio_weights="chih-hao-lin/revelio-ltx2-editanything",
+    pab_config=PABConfig(lambda_anchor=0.90, passing="pixel"),  # or passing="latent"
+)
+clips = vsess.run_chain([
+    "Change the easel painting to a starry night sky.",
+    "Change the painter's apron to cobalt blue.",
 ])
+vsess.save_current("edited_t2.mp4")
 ```
 
 ---
@@ -330,7 +367,7 @@ Across all 11 open-weight backbones (4 architecture families), training-free fil
 
 ## Training DSF LoRAs
 
-DSF requires only source images and sequential instructions (plus compound prompts—no paired target images). We provide a ready-to-train **open-domain 80-chain bundle** (`400 turns`, `30 MB`) built from the public [MagicBrush](https://osu-nlp-group.github.io/MagicBrush/) training split on Hugging Face ([`ming0531/ForceEdit/training_data`](https://huggingface.co/ming0531/ForceEdit/tree/main/training_data)). You can train DSF LoRAs directly on **MagicBrush-80** (or extend it with your own source images and multi-turn instructions following [`examples/example_chain.json`](examples/example_chain.json)); the remaining 160 internal portrait/garment chains are not released.
+DSF requires only source images and sequential instructions (plus compound prompts—no paired target images). We provide a ready-to-train **open-domain 80-chain bundle** (`400 turns`, `30 MB`) built from the public [MagicBrush](https://osu-nlp-group.github.io/MagicBrush/) training split as a standalone Hugging Face dataset with Dataset Viewer ([`ming0531/ForceEdit-MagicBrush-80`](https://huggingface.co/datasets/ming0531/ForceEdit-MagicBrush-80), also mirrored under [`ming0531/ForceEdit/training_data`](https://huggingface.co/ming0531/ForceEdit/tree/main/training_data)). You can train DSF LoRAs directly on **MagicBrush-80** (or extend it with your own source images and multi-turn instructions following [`examples/example_chain.json`](examples/example_chain.json)); the remaining 160 internal portrait/garment chains are not released.
 
 ```bash
 # 0) Download and unpack the open-domain MagicBrush-80 training bundle (30 MB)
@@ -380,10 +417,11 @@ ForceEdit/
 │   ├── image_ops.py              # Image/tensor/CIE-Lab conversions and turn strips
 │   ├── metrics.py                # Masked PSNR, CIE Lab ΔE, LPIPS, and DINOv2
 │   ├── pab.py                    # Progressive Anchor Blending (Lab/latent detectors & dual-encoder sync)
-│   ├── revelio_compat.py         # Revelio-compatible sparse acceleration (ForceEditRevelioSession)
+│   ├── revelio_compat.py         # Revelio-compatible image acceleration (Klein-9B & Kontext-dev)
 │   ├── session.py                # Drop-in ForceEditSession (pixel re-encoding & closed latent-only)
 │   ├── solvers.py                # Rectified-flow ODE solvers (Euler, AB2) & curvature early stopping
-│   └── training.py               # Shared DSF training CLI, seeding, keep prompts, logging
+│   ├── training.py               # Shared DSF training CLI, seeding, keep prompts, logging
+│   └── video_pab.py              # Zero-shot 3D-PAB & Revelio Video session (Wan2.2-5B, LTX-2.5 22B)
 ├── proofs/
 │   └── AppendixA1.lean           # Machine-checked Lean 4 proofs for Appendix A.1
 ├── scripts/
