@@ -285,6 +285,21 @@ def test_passing_modes_and_revelio_sparse_anchor_composition():
     assert resolve_forceedit_subfolder("flux2_klein_9b") == "flux2_klein_9b"
     assert resolve_forceedit_subfolder(None) is None
 
+    # load_training_chains resolves relative source_path against the JSON's parent dir
+    import json, tempfile
+    from pathlib import Path
+    from forceedit.training import load_training_chains
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "images").mkdir()
+        img_p = root / "images" / "sample.png"
+        Image.new("RGB", (16, 16), (120, 130, 140)).save(img_p)
+        j_p = root / "train_chains.json"
+        j_p.write_text(json.dumps([{"chain_id": "c0", "sid": "s0", "source_path": "images/sample.png", "turns": []}]))
+        loaded = load_training_chains(j_p)
+        assert Path(loaded[0]["source_path"]).resolve() == img_p.resolve()
+
 
 if __name__ == "__main__":
     test_debias_recovers_exact_uniform_bias_latent()

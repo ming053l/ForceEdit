@@ -329,30 +329,38 @@ Across all 11 open-weight backbones (4 architecture families), training-free fil
 
 ## Training DSF LoRAs
 
-DSF requires only source images and sequential instructions (plus compound prompts, with no paired edit targets). See [`examples/example_chain.json`](examples/example_chain.json) for the training JSON format.
+DSF requires only source images and sequential instructions (plus compound prompts—no paired target images). We provide a ready-to-train **open-domain 80-chain bundle** (`400 turns`, `30 MB`) built from the public [MagicBrush](https://osu-nlp-group.github.io/MagicBrush/) training split on Hugging Face ([`ming0531/ForceEdit/training_data`](https://huggingface.co/ming0531/ForceEdit/tree/main/training_data)). You can train DSF LoRAs directly on **MagicBrush-80** (or extend it with your own source images and multi-turn instructions following [`examples/example_chain.json`](examples/example_chain.json)); the remaining 160 internal portrait/garment chains are not released.
 
 ```bash
-# FLUX.2-klein-4B (<1.5 GPU-h on 1 GPU)
+# 0) Download and unpack the open-domain MagicBrush-80 training bundle (30 MB)
+python -c "from huggingface_hub import hf_hub_download; print(hf_hub_download('ming0531/ForceEdit', 'training_data/forceedit_train_magicbrush_80.tar.gz'))" \
+  | xargs -I{} tar -xzf {} -C data/
+
+# 1) FLUX.2-klein-4B (<1.5 GPU-h on 1 GPU)
 python scripts/train_flux2.py \
   --model-scale 4b \
-  --train-json path/to/train_chains.json \
+  --train-json data/forceedit_train_magicbrush_80/train_chains.json \
   --out-dir checkpoints/forceedit_klein4b \
-  --width 512 --height 672 --total-iters 380 --lora-rank 16 \
+  --width 512 --height 512 --total-iters 380 --lora-rank 16 \
   --p-pixel-rt 0.50 --identity-weight 0.25
 
-# FLUX.2-klein-9B (enable --grad-ckpt for lower VRAM)
+# 2) FLUX.2-klein-9B (enable --grad-ckpt for lower VRAM)
 python scripts/train_flux2.py \
   --model-scale 9b \
-  --train-json path/to/train_chains.json \
+  --train-json data/forceedit_train_magicbrush_80/train_chains.json \
   --out-dir checkpoints/forceedit_klein9b \
   --width 512 --height 512 --total-iters 380 --lora-rank 16 \
   --p-pixel-rt 0.50 --identity-weight 0.25 --grad-ckpt
 
-# Dual-encoder Qwen-Image-Edit-2511
-python scripts/train_qwen2511.py --train-json path/to/train_chains.json --out-dir checkpoints/forceedit_qwen2511
+# 3) Dual-encoder Qwen-Image-Edit-2511
+python scripts/train_qwen2511.py \
+  --train-json data/forceedit_train_magicbrush_80/train_chains.json \
+  --out-dir checkpoints/forceedit_qwen2511
 
-# VAE-free SenseNova-U1.5-8B-MoT
-python scripts/train_sensenova.py --train-json path/to/train_chains.json --out-dir checkpoints/forceedit_sensenova_u15
+# 4) VAE-free SenseNova-U1.5-8B-MoT
+python scripts/train_sensenova.py \
+  --train-json data/forceedit_train_magicbrush_80/train_chains.json \
+  --out-dir checkpoints/forceedit_sensenova_u15
 ```
 
 ---

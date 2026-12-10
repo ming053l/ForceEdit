@@ -28,10 +28,19 @@ def seed_everything(seed: int) -> random.Random:
 
 
 def load_training_chains(path: str | Path, max_turns: Optional[int] = None) -> List[Dict[str, Any]]:
-    """Load multi-turn training chains JSON, optionally capping turns per chain."""
-    chains = json.loads(Path(path).read_text())
-    if max_turns is not None:
-        for ch in chains:
+    """Load multi-turn training chains JSON, resolving relative `source_path` entries against the JSON directory."""
+    json_path = Path(path)
+    json_dir = json_path.parent
+    chains = json.loads(json_path.read_text())
+    for ch in chains:
+        sp = ch.get("source_path")
+        if sp:
+            sp_path = Path(sp)
+            if not sp_path.is_absolute() and not sp_path.exists():
+                candidate = json_dir / sp_path
+                if candidate.exists():
+                    ch["source_path"] = str(candidate)
+        if max_turns is not None:
             ch["turns"] = ch["turns"][:max_turns]
     return chains
 
