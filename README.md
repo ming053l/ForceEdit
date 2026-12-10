@@ -29,7 +29,7 @@
   <sub><b>1,000 consecutive active edits (0 keep turns, 768×768 pixel-space re-encoding on FLUX.2-klein-9B, 8-Method Comparison):</b> Vanilla, Emu Edit, VAE-LFA, FreqEdit, and sparse-token editors (<b>SpotEdit</b> &amp; <b>Revelio</b>) burn out, shift into neon artifacts, or lose room geometry under pixel re-encoding; training-free <b>PAB only</b> stabilizes structure with mild tone shift, while full <b>ForceEdit (Ours)</b> preserves room paneling, wooden floorboards, hat geometry, and crisp linework through Turn 1,000 at <b>O(1)</b> memory. Explore interactive demos on the <a href="https://ming053l.github.io/ForceEdit/">project page</a>.</sub>
 </p>
 
-Chain 15–1,000 sequential image edits without color drift, neon over-saturation, or resurrected deletions. **ForceEdit** decouples training-time operator correction (**Debiased Self-Forcing**, a rank-16 LoRA trained in <1.5 GPU-hours and merged at zero runtime cost) from inference-time progressive anchoring (**Blended-Flow Progressive Anchor Blending**, zero extra transformer tokens, unifying dual-reference hysteresis, pre-write spectral gating, and rectified-flow trajectory anchoring across all four architectures).
+Few-step rectified-flow editors face a sharp stability–plasticity dilemma in multi-turn editing: chaining edits under pixel-space re-encoding compounds reconstruction and guidance drift until scenes collapse, whereas pinning every turn to the source preserves backgrounds only by reverting deletions and stalling global edits. **ForceEdit** separates these failures into **operator-level error accumulation** and a **state-level transport conflict**, addressing each independently via **Debiased Self-Forcing (DSF)** (a mergeable rank-16 LoRA trained in <1.5 GPU-hours without paired targets) and **Progressive Anchor Blending (PAB)** (one constant-memory evolving anchor with zero extra transformer tokens)—scaling 11 open-weight editors across four architecture families to **1,000 turns**, composing orthogonally with sparse acceleration (`Revelio`, `4.44×` DiT speed-up), and transferring zero-shot to 3D video editing (`Wan2.2-5B`, `LTX-2.5 22B`).
 
 | Capability | What ForceEdit Does |
 |---|---|
@@ -222,10 +222,32 @@ frames = session.run_chain([
 
 <p align="center"><img src="docs/architecture.png" width="900" alt="ForceEdit architecture: (a) Debiased Self-Forcing training and (b) Progressive Anchor Blending inference"></p>
 
-Viewing multi-turn editing as an autoregressive process reveals two orthogonal failures at different levels: **operator-level error accumulation** (codec residuals plus uniform CFG teacher color bias compounding linearly across turns) and **state-level transport conflict** (static source conditioning resurrecting removed objects and stalling global edits).
+Multi-turn collapse is not a single failure, but two distinct effects at different levels of the autoregressive loop—**operator-level error accumulation** and a **state-level transport conflict**. ForceEdit resolves each at its own level cleanly and independently:
 
-- **Training: Debiased Self-Forcing (DSF)** (`forceedit/debias.py`, `scripts/train_*.py`): Runs pixel-space re-encoded multi-turn rollouts from the clean origin $z_0$, queries an origin-conditioned guided teacher and auxiliary critic at a randomly sampled denoising exit step $s$, and subtracts the uniform teacher shift estimated strictly over unedited tokens (median or adaptive 1D Otsu). A compact rank-16 LoRA adapts with minimal data and compute (<1.5 GPU-hours) and merges directly into the base weights $\theta^\star$ at zero inference overhead.
-- **Inference: Progressive Anchor Blending (PAB)** (`forceedit/pab.py`, `forceedit/session.py`): Maintains a single progressive anchor initialized at $z_0$. Before each turn, PAB blends the anchor into the single conditioning state ($\lambda_{\text{anchor}} = 0.90$, zero extra transformer tokens) so self-attention harmonizes seams; afterward, a drift-invariant edit mask (CIE Lab or zero-decode latent RMS+Sobel) commits newly edited tokens, while a global reset gate refreshes the anchor cleanly on scene-wide edits.
+### 1. Operator Level (Training): Debiased Self-Forcing (DSF)
+*Code: [`forceedit/debias.py`](forceedit/debias.py), [`scripts/train_flux2.py`](scripts/train_flux2.py), [`scripts/train_qwen2511.py`](scripts/train_qwen2511.py), [`scripts/train_sensenova.py`](scripts/train_sensenova.py)*
+
+Chaining edits across pixel-space re-encoding exposes a subtle distillation trap: an origin-conditioned guided teacher injects uniform CFG darkening and color shift that compounds linearly across turns.
+- **On-policy pixel rollouts:** Unrolls multi-turn pixel-re-encoded chains from clean $z_0$ so the student learns to absorb real codec and quantization residuals.
+- **Unedited-token bias subtraction:** Estimates and subtracts the uniform teacher offset strictly over untouched background tokens (median or adaptive 1D Otsu) before distilling—with **no paired edit targets**.
+- **Mergeable lightweight adaptation:** Trains a compact rank-16 LoRA in **<1.5 GPU-hours** and folds it directly into base weights at **zero runtime latency**.
+
+### 2. State Level (Inference): Progressive Anchor Blending (PAB)
+*Code: [`forceedit/pab.py`](forceedit/pab.py), [`forceedit/session.py`](forceedit/session.py), [`forceedit/revelio_compat.py`](forceedit/revelio_compat.py)*
+
+Static source conditioning halts background drift only by fighting every edit—resurrecting deletions and stalling global changes. PAB replaces growing frame histories with a single evolving anchor at **$O(1)$ memory**:
+- **Pre-denoiser & ODE steering:** Blends the progressive anchor into the single conditioning state ($\lambda_{\text{anchor}} = 0.90$, **zero extra transformer tokens**) and gently guides untouched regions along the anchor's rectified-flow trajectory.
+- **Guarded local commit & global reset:** Dual-reference hysteresis and spectral gating commit verified local edits while rejecting keep-turn noise, and a global reset gate refreshes the anchor cleanly on relighting or style shifts.
+- **Universal & composable:** Supports both `pixel` re-encoding and `latent`-only passing, pairs orthogonally with sparse-token routers (**Revelio**, `4.44×` DiT speed-up), and lifts zero-shot to 3D video latents (`Wan2.2-5B`, `LTX-2.5 22B`).
+
+> **Why both levels are required:** *DSF only* cancels directional color bias, yet zero-mean codec residuals still random-walk over long chains; *PAB only* bounds spatial variance, yet an uncalibrated operator slowly bakes tint into the anchor. Combining both holds a flat fidelity plateau across **1,000 turns**.
+
+<details>
+<summary><b>Paper Abstract</b></summary>
+
+> Few-step rectified-flow editors face a sharp stability–plasticity dilemma in multi-turn editing: chaining edits under pixel-space re-encoding compounds reconstruction and guidance drift until scenes collapse, whereas pinning every turn to the source preserves backgrounds only by reverting deletions and stalling global edits. We separate these failures into *operator-level error accumulation* and a *state-level transport conflict*, and introduce **ForceEdit** to address each independently. At the operator level, **Debiased Self-Forcing (DSF)** subtracts uniform teacher bias over unedited tokens on pixel-space self-rollouts, training a mergeable rank-16 LoRA in <1.5 GPU-hours without paired targets. At the state level, **Progressive Anchor Blending (PAB)** replaces growing caches with one constant-memory anchor that steers unedited flow trajectories, commits verified local edits via a guarded mask, and resets on global shifts. Across 11 open-weight editors (four families), ForceEdit outperforms filtering, rollout-tuned, KV-cached, and sparse-token baselines at flat cost, scaling preserve-heavy and consecutive active editing to **1,000 turns**, composing orthogonally with sparse acceleration, and transferring zero-shot to 3D video editing (Wan2.2-5B, LTX-2.5 22B) through 100 active turns.
+
+</details>
 
 <p align="center"><img src="docs/toy_dynamics.png" width="900" alt="Autoregressive drift diagnosis: Vanilla over-saturation vs Source conditioning resurrection vs ForceEdit"></p>
 
