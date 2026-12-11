@@ -14,6 +14,7 @@
 </p>
 <p align="center">
   <a href="https://arxiv.org/abs/2612.16323"><img src="https://img.shields.io/badge/arXiv-2612.16323-B31B1B" alt="arXiv 2612.16323"></a>
+  <a href="https://huggingface.co/papers/2612.16323"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20HF-Paper-FFD21E" alt="Hugging Face Paper"></a>
   <a href="https://ming053l.github.io/ForceEdit/"><img src="https://img.shields.io/badge/Project-Page-1D5B9E" alt="Project Page"></a>
   <a href="https://huggingface.co/spaces/ming0531/ForceEdit"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Live_Demo-Space-FF9D00" alt="Live Demo Space"></a>
   <a href="https://huggingface.co/collections/ming0531/forceedit-6b1a75d1be8386b11617dc6f"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20HF-Collection-FFD21E" alt="Hugging Face Collection"></a>
