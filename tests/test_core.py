@@ -338,6 +338,50 @@ def test_3d_video_pab_mask_and_sparse_anchor():
         assert Path(loaded[0]["source_path"]).resolve() == img_p.resolve()
 
 
+def test_cli_chain_json_and_diffusers_compat():
+    import argparse
+    import importlib.util
+    from pathlib import Path
+    from forceedit.flux2 import Flux2KleinBackend
+
+    # 1) PABConfig auto-scales soft_temp per detector
+    assert PABConfig(detector="lab").soft_temp == 1.5
+    assert PABConfig(detector="latent").soft_temp == 0.08
+    assert PABConfig(detector="lab", soft_temp=2.0).soft_temp == 2.0
+
+    # 2) scripts/infer.py loads examples/example_chain.json (list of chain dicts) cleanly
+    repo_root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("forceedit_infer_cli", repo_root / "scripts" / "infer.py")
+    infer_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(infer_mod)
+    insts = infer_mod.load_instructions(
+        argparse.Namespace(prompts=None, chain_json=str(repo_root / "examples" / "example_chain.json"), chain_index=0)
+    )
+    assert len(insts) == 5 and "fern" in insts[0].lower()
+
+    # 3) Flux2KleinBackend.unpack_latents supports both 2-arg (older diffusers) and 4-arg (newer diffusers)
+    class _Pipe2:
+        @staticmethod
+        def _unpack_latents_with_ids(x, x_ids):
+            return x.transpose(1, 2).reshape(1, 4, 2, 2)
+
+    class _Pipe4:
+        @staticmethod
+        def _unpack_latents_with_ids(x, x_ids, h=None, w=None):
+            assert h == 2 and w == 2
+            return x.transpose(1, 2).reshape(1, 4, h, w)
+
+    for pcls in (_Pipe2, _Pipe4):
+        b = Flux2KleinBackend.__new__(Flux2KleinBackend)
+        b.pipe = pcls()
+        out_f32 = b.unpack_latents(torch.zeros(1, 4, 4, dtype=torch.float32), torch.zeros(1, 4, 4), 2, 2)
+        assert out_f32.shape == (1, 4, 2, 2) and out_f32.dtype == torch.float32
+        out_bf16 = b.unpack_latents(
+            torch.zeros(1, 4, 4, dtype=torch.float32), torch.zeros(1, 4, 4), 2, 2, dtype=torch.bfloat16
+        )
+        assert out_bf16.dtype == torch.bfloat16
+
+
 if __name__ == "__main__":
     test_debias_recovers_exact_uniform_bias_latent()
     test_debias_recovers_uniform_rgb_bias_vae_free()
@@ -351,5 +395,6 @@ if __name__ == "__main__":
     test_adaptive_lambda_spatially_varying_blending()
     test_passing_modes_and_revelio_sparse_anchor_composition()
     test_3d_video_pab_mask_and_sparse_anchor()
+    test_cli_chain_json_and_diffusers_compat()
     test_dual_encoder_anchor_and_metrics()
     print("ALL CORE TESTS PASSED!")

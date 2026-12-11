@@ -339,7 +339,7 @@ def run_aux_step(
 ) -> Dict[str, float]:
     turns = chain["turns"]
     n_turns = len(turns)
-    sid = chain["sid"]
+    sid = str(chain.get("sid") or chain.get("chain_id") or chain["source_path"])
     exit_step = sample_exit_step(num_steps, True, rng)
 
     _, _, _, xhat_list, _, rts = collect_dual_rollout(
@@ -384,7 +384,7 @@ def run_student_step(
 ) -> Dict[str, float]:
     turns = chain["turns"]
     n_turns = len(turns)
-    sid = chain["sid"]
+    sid = str(chain.get("sid") or chain.get("chain_id") or chain["source_path"])
     exit_step = sample_exit_step(num_steps, True, rng)
 
     cur_conds, cur_pe_list, x_s_list, xhat_det_list, s_exit, rts = collect_dual_rollout(
@@ -527,7 +527,7 @@ def main() -> None:
     src_cache: Dict[str, Tuple[Image.Image, torch.Tensor]] = {}
 
     def get_source(ch: Dict[str, Any]) -> Tuple[Image.Image, torch.Tensor]:
-        sid = ch["sid"]
+        sid = str(ch.get("sid") or ch.get("chain_id") or ch["source_path"])
         if sid not in src_cache:
             pil = Image.open(ch["source_path"]).convert("RGB").resize((args.resolution, args.resolution), Image.LANCZOS)
             src_cache[sid] = (pil, engine.encode_pil_to_packed(pil).cpu())

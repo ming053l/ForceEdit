@@ -84,7 +84,7 @@ def run_vae_lfa_chain(
     frames = [tensor_to_pil(img0)]
 
     def packed_to_z32(pk: torch.Tensor) -> torch.Tensor:
-        z_norm = backend.pipe._unpack_latents_with_ids(pk.to(backend.vae.dtype), latent_ids, h_lat, w_lat)
+        z_norm = backend.unpack_latents(pk, latent_ids, h_lat, w_lat, dtype=backend.vae.dtype)
         return backend.pipe._unpatchify_latents(z_norm * backend.bn_std + backend.bn_mean).float()
 
     def z32_to_packed(z32: torch.Tensor) -> torch.Tensor:
@@ -211,8 +211,8 @@ def run_freqedit_chain(
             ).float()
             if k < inject_steps and float(s_cur.item()) > 1e-4:
                 v_ref = (x - cur_packed.float()) / s_cur
-                vp_g = backend.pipe._unpack_latents_with_ids(v_pred, latent_ids, h_lat, w_lat)
-                vr_g = backend.pipe._unpack_latents_with_ids(v_ref, latent_ids, h_lat, w_lat)
+                vp_g = backend.unpack_latents(v_pred, latent_ids, h_lat, w_lat)
+                vr_g = backend.unpack_latents(v_ref, latent_ids, h_lat, w_lat)
                 v_pred = backend.pipe._pack_latents(
                     freqedit_wavelet_inject(vp_g, vr_g, base_alpha=base_alpha, gamma=1.0, levels=2)
                 ).float()

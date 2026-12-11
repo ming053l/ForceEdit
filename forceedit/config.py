@@ -31,7 +31,7 @@ class PABConfig:
     latent_anchor_commit: bool = True  # In passing="latent", emit clean anchor z_anchor on local/keep turns
     pixel_roundtrip: Optional[bool] = None  # Deprecated alias synced with `passing`
     soft_mask: bool = False  # Continuous sigmoid confidence update (opt-in)
-    soft_temp: float = 0.08  # Sigmoid temperature for soft_mask
+    soft_temp: Optional[float] = None  # Sigmoid temp (defaults to 1.5 for 'lab', 0.08 for 'latent')
     adaptive_lambda: bool = False  # Spatially-varying age/confidence-weighted blending (opt-in)
     lambda_min: float = 0.70  # Blending weight on freshly edited tokens when adaptive_lambda=True
     lambda_max: float = 0.96  # Blending weight on long-static background when adaptive_lambda=True
@@ -55,6 +55,8 @@ class PABConfig:
             raise ValueError(f"Unsupported detector '{self.detector}'; expected 'lab' or 'latent'.")
         if not 0.0 <= self.lambda_anchor <= 1.0:
             raise ValueError(f"lambda_anchor must be in [0, 1], got {self.lambda_anchor}.")
+        if self.soft_temp is None:
+            self.soft_temp = 1.5 if self.detector == "lab" else 0.08
         if self.soft_temp <= 0.0:
             raise ValueError(f"soft_temp must be positive, got {self.soft_temp}.")
         if not (0.0 <= self.lambda_min <= self.lambda_max <= 1.0):

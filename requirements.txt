@@ -1,5 +1,5 @@
 torch>=2.4.0
-diffusers>=0.33.0
+diffusers>=0.37.0
 transformers>=4.49.0
 peft>=0.14.0
 accelerate>=1.0.0

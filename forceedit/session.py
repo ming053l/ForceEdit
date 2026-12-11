@@ -197,7 +197,9 @@ class ForceEditSession:
                 z_cur=out_packed,
             )
             next_packed = self.anchor.z_anchor.clone() if commit_anchor_out else out_packed
-            next_grid = self.backend.unpack_latents(next_packed, self.latent_ids, self.h_lat, self.w_lat)
+            next_grid = self.backend.unpack_latents(
+                next_packed, self.latent_ids, self.h_lat, self.w_lat, dtype=self.backend.vae.dtype
+            )
             self._anc_pil = None
             self.cur_grid = next_grid
             self.cur_packed = next_packed
@@ -255,7 +257,9 @@ class ForceEditSession:
             else:
                 next_packed = out_packed
                 out_pil = cand_pil
-            next_grid = self.backend.unpack_latents(next_packed, self.latent_ids, self.h_lat, self.w_lat)
+            next_grid = self.backend.unpack_latents(
+                next_packed, self.latent_ids, self.h_lat, self.w_lat, dtype=self.backend.vae.dtype
+            )
 
         self.cur_grid = next_grid
         self.cur_packed = next_packed

@@ -399,7 +399,7 @@ def main() -> None:
     src_cache: Dict[str, Tuple[torch.Tensor, torch.Tensor, torch.Tensor, int, int]] = {}
 
     def get_source(ch: Dict[str, Any]):
-        sid = ch["sid"]
+        sid = str(ch.get("sid") or ch.get("chain_id") or ch["source_path"])
         if sid not in src_cache:
             img = pil_to_tensor(Image.open(ch["source_path"]), args.width, args.height, backend.device, backend.vae.dtype)
             _, z0, l_ids, c_ids, h_l, w_l = backend.encode_image(img)

@@ -630,7 +630,7 @@ def main() -> None:
     src_cache: Dict[str, Image.Image] = {}
 
     def get_source(ch: Dict[str, Any]) -> Image.Image:
-        sid = ch["sid"]
+        sid = str(ch.get("sid") or ch.get("chain_id") or ch["source_path"])
         if sid not in src_cache:
             src_cache[sid] = Image.open(ch["source_path"]).convert("RGB").resize((args.resolution, args.resolution), Image.LANCZOS)
         return src_cache[sid]

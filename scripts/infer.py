@@ -40,7 +40,8 @@ def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Run ForceEdit multi-turn image editing.")
     ap.add_argument("--image", required=True, help="Path to source image I_0.")
     ap.add_argument("--prompts", nargs="+", default=None, help="Sequential editing instructions.")
-    ap.add_argument("--chain-json", default=None, help="JSON file of instructions or {'turns': [{'instruction': ...}]}.")
+    ap.add_argument("--chain-json", default=None, help="JSON file of instructions, a chain dict {'turns': [...]}, or a list of chain dicts.")
+    ap.add_argument("--chain-index", type=int, default=0, help="Chain index to run when --chain-json holds a list of chains.")
     ap.add_argument("--out-dir", default="outputs/demo", help="Directory for output frames and strip.jpg.")
     ap.add_argument("--backbone", choices=["4b", "9b"], default=None, help="FLUX.2-klein scale (defaults to 9b with --revelio, else 4b).")
     ap.add_argument("--model-id", default=None, help="Optional custom HF repo ID or local path.")
@@ -85,10 +86,15 @@ def load_instructions(args: argparse.Namespace) -> List[str]:
         return list(args.prompts)
     if args.chain_json:
         obj = json.loads(Path(args.chain_json).read_text())
-        if isinstance(obj, list):
-            return [str(x["instruction"] if isinstance(x, dict) else x) for x in obj]
         if isinstance(obj, dict) and "turns" in obj:
             return [str(t["instruction"]) for t in obj["turns"]]
+        if isinstance(obj, list) and obj:
+            if isinstance(obj[0], dict) and "turns" in obj[0]:
+                idx = getattr(args, "chain_index", 0)
+                if not 0 <= idx < len(obj):
+                    raise IndexError(f"--chain-index {idx} out of range for {len(obj)} chains in {args.chain_json}.")
+                return [str(t["instruction"]) for t in obj[idx]["turns"]]
+            return [str(x["instruction"] if isinstance(x, dict) else x) for x in obj]
     raise ValueError("Provide either --prompts or --chain-json.")
 
 
@@ -109,14 +115,20 @@ def main() -> None:
     if args.mode in ("forceedit", "dsf_only"):
         if not args.lora_path:
             raise ValueError(f"--lora-path is required for --mode {args.mode}.")
-        resolved_sub = resolve_forceedit_subfolder(args.lora_subfolder)
+        inferred_sub = (
+            f"flux2_klein_{backbone}"
+            if args.lora_subfolder is None and str(args.lora_path).strip("/") == "ming0531/ForceEdit"
+            else args.lora_subfolder
+        )
+        resolved_sub = resolve_forceedit_subfolder(inferred_sub)
         load_forceedit_lora(pipe, args.lora_path, scale=args.lora_scale, fuse=True, subfolder=resolved_sub)
 
+    use_pab = args.mode in ("forceedit", "pab_only")
     pab_cfg = PABConfig(
-        lambda_anchor=args.lambda_anchor if args.mode in ("forceedit", "pab_only") else 0.0,
+        lambda_anchor=args.lambda_anchor if use_pab else 0.0,
         detector=args.detector,
         passing=passing,
-        adaptive_lambda=args.adaptive_lambda,
+        adaptive_lambda=args.adaptive_lambda if use_pab else False,
         soft_mask=args.soft_mask,
     )
     source_pil = Image.open(args.image).convert("RGB")
