@@ -56,7 +56,7 @@ Few-step rectified-flow editors face a sharp stability–plasticity dilemma in m
 - ✅ **Zero-shot 3D Video PAB** (`forceedit/video_pab.py`: `Progressive3DAnchor`, `compute_3d_lab_dual_mask`, `ForceEditRevelioVideoSession` for `Wan2.2-5B` & `LTX-2.5 22B`)
 - ✅ **Full 3-way Revelio-compatible sparse acceleration** (`Klein-9B` up to `4.44×` DiT, `Kontext-dev`, and `LTX-2.5` Video `1.78×–1.83×` DiT with clean progressive anchoring)
 - ✅ Multi-backbone DSF LoRA trainers (`FLUX.2-klein-4B/9B`, `flux-3-image-klein`, `FLUX.1-Kontext-dev`, `Fibo-2.0-edit-turbo`, `Qwen-Image-2.1-Turbo`, `Qwen-Image-Edit-2511`, `JoyAI-Image-Edit`, `SenseNova-U1.5/U1.6-8B-MoT`, `GLM-Image`)
-- ✅ Training-free baselines (`Emu Edit`, `VAE-LFA`, `FreqEdit`), Lean 4 formal proofs (`proofs/AppendixA1.lean`), and unit test suite (`tests/test_core.py`)
+- ✅ Training-free baselines (`Emu Edit`, `VAE-LFA`, `FreqEdit`) and unit test suite (`tests/test_core.py`)
 - ✅ Complete [Hugging Face Collection](https://huggingface.co/collections/ming0531/forceedit-6b1a75d1be8386b11617dc6f): [Live ZeroGPU Space](https://huggingface.co/spaces/ming0531/ForceEdit), all **11 open-weight LoRAs** ([`ming0531/ForceEdit`](https://huggingface.co/ming0531/ForceEdit)), standalone core & video repos, and [`MagicBrush-80`](https://huggingface.co/datasets/ming0531/ForceEdit-MagicBrush-80) dataset
 
 ---
@@ -432,8 +432,6 @@ ForceEdit/
 │   ├── solvers.py                # Rectified-flow ODE solvers (Euler, AB2) & curvature early stopping
 │   ├── training.py               # Shared DSF training CLI, seeding, keep prompts, logging
 │   └── video_pab.py              # Zero-shot 3D-PAB & Revelio Video session (Wan2.2-5B, LTX-2.5 22B)
-├── proofs/
-│   └── AppendixA1.lean           # Machine-checked Lean 4 proofs for Appendix A.1
 ├── scripts/
 │   ├── baselines.py              # Training-free baselines (Emu Edit, VAE-LFA, FreqEdit)
 │   ├── infer.py                  # Single-command multi-turn inference CLI
