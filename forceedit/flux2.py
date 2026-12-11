@@ -253,9 +253,20 @@ class Flux2KleinBackend:
         return z_norm, packed, latent_ids, cond_ids, h_lat, w_lat
 
     @torch.no_grad()
+    def unpack_latents(
+        self, packed: torch.Tensor, latent_ids: torch.Tensor, h_lat: int, w_lat: int
+    ) -> torch.Tensor:
+        """Unpack `(B, N, C)` tokens -> `(B, C, h_lat, w_lat)` across diffusers versions."""
+        x = packed.to(self.vae.dtype)
+        try:
+            return self.pipe._unpack_latents_with_ids(x, latent_ids, h_lat, w_lat)
+        except TypeError:
+            return self.pipe._unpack_latents_with_ids(x, latent_ids)
+
+    @torch.no_grad()
     def decode_packed(self, packed: torch.Tensor, latent_ids: torch.Tensor, h_lat: int, w_lat: int) -> torch.Tensor:
         """Decode packed `(B, N, 128)` tokens -> `(B, 3, H, W)` float tensor in `[-1, 1]`."""
-        z_norm = self.pipe._unpack_latents_with_ids(packed.to(self.vae.dtype), latent_ids, h_lat, w_lat)
+        z_norm = self.unpack_latents(packed, latent_ids, h_lat, w_lat)
         z = self.pipe._unpatchify_latents(z_norm * self.bn_std + self.bn_mean)
         return self.vae.decode(z, return_dict=False)[0].float().clamp(-1.0, 1.0)
 
