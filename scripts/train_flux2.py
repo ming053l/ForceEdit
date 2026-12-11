@@ -4,7 +4,7 @@
 Requires only source images and sequential instructions (no paired edit target images):
   - Pixel-space re-encoded self-forcing rollouts
   - Shared frozen FLUX.2-klein-base backbone toggled between guided Teacher and Auxiliary Critic
-  - Untouched-token teacher color-bias removal (median or Corollary 1 adaptive 1D Otsu)
+  - Untouched-token teacher color-bias removal (median or adaptive 1D Otsu)
   - Pixel-space re-encoding identity anchor and late-skewed exit-step sampling
 """
 from __future__ import annotations

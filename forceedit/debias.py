@@ -24,7 +24,7 @@ def compute_otsu_background_mask(
     q_max: float = 0.75,
     q_fallback: float = 0.50,
 ) -> torch.Tensor:
-    """Vectorized 1D Otsu background mask on `log(d_n + 1e-6)` (Corollary 1).
+    """Vectorized 1D Otsu background mask on `log(d_n + 1e-6)`.
 
     Separates unedited background tokens from edited tokens for both local and
     large-area edits, falling back to `q_fallback` when the log-energy histogram
