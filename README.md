@@ -13,6 +13,7 @@
   <sup>2</sup>National Yang Ming Chiao Tung University
 </p>
 <p align="center">
+  <a href="https://arxiv.org/abs/2612.16323"><img src="https://img.shields.io/badge/arXiv-2612.16323-B31B1B" alt="arXiv 2612.16323"></a>
   <a href="https://ming053l.github.io/ForceEdit/"><img src="https://img.shields.io/badge/Project-Page-1D5B9E" alt="Project Page"></a>
   <a href="https://huggingface.co/spaces/ming0531/ForceEdit"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Live_Demo-Space-FF9D00" alt="Live Demo Space"></a>
   <a href="https://huggingface.co/collections/ming0531/forceedit-6b1a75d1be8386b11617dc6f"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20HF-Collection-FFD21E" alt="Hugging Face Collection"></a>
@@ -43,7 +44,7 @@ Few-step rectified-flow editors face a sharp stability–plasticity dilemma in m
 
 ### News
 
-- **2026-12** Launched our **[Live ZeroGPU Demo Space](https://huggingface.co/spaces/ming0531/ForceEdit)** and full **[Hugging Face Collection](https://huggingface.co/collections/ming0531/forceedit-6b1a75d1be8386b11617dc6f)** (11-backbone Model Zoo, standalone per-backbone repos, `MagicBrush-80` Dataset Viewer, and training-free `ForceEdit-Video-3D-PAB`).
+- **2026-12** Paper is live on **[arXiv (`2612.16323`)](https://arxiv.org/abs/2612.16323)**! Launched our **[Live ZeroGPU Demo Space](https://huggingface.co/spaces/ming0531/ForceEdit)** and full **[16-item Hugging Face Collection](https://huggingface.co/collections/ming0531/forceedit-6b1a75d1be8386b11617dc6f)** (Paper, Live Space, unified 11-backbone Model Zoo, 11 standalone per-backbone repos, `ForceEdit-Video-3D-PAB`, and `MagicBrush-80` Dataset Viewer).
 - **2026-12** Added **full 3-way Revelio compatibility** (`ForceEditRevelioSession` for `FLUX.2-klein-9B`, `ForceEditRevelioKontextSession` for `FLUX.1-Kontext-dev`, and zero-shot `ForceEditRevelioVideoSession` / `Progressive3DAnchor` for `LTX-2.5 22B` EditAnything v2) plus first-class **`--passing pixel | latent`** mode (`ForceEdit*`).
 - **2026-12** Released the `forceedit` Python package, multi-backbone DSF training scripts, training-free PAB plug-in, and interactive [Project Page](https://ming053l.github.io/ForceEdit/).
 
@@ -330,20 +331,20 @@ Full side-by-side 7-method comparisons (`Vanilla`, training-free baselines `Emu 
 | Architecture & Base Model | Steps | LME-15 LPIPS ↓ (Van → FE) | LME-15 PSNR ↑ (Van → FE) | T200 LPIPS ↓ (Van → FE) | T200 CLIP-I ↑ (Van → FE) | T200 DINO ↓ (Van → FE) | VLM Qual/Pres ↑ (FE) | Exclusive Latency (FE) | HF LoRA |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
 | **Latent DiT / MMDiT** | | | | | | | | | |
-| [`FLUX.2-klein-4B`](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) | 4 | 0.0330 → **0.0038** | 28.01 → **41.31** | 0.5124 → **0.0008** | 0.4464 → **0.9958** | 0.9672 → **0.2202** | **5.00 / 5.00** | 529 ms · 15.8 GiB | [`flux2_klein_4b/`](https://huggingface.co/ming0531/ForceEdit/tree/main/flux2_klein_4b) |
-| [`FLUX.2-klein-9B`](https://huggingface.co/black-forest-labs/FLUX.2-klein-9B) | 4 | 0.0279 → **0.0029** | 29.07 → **41.76** | 0.4958 → **0.0004** | 0.4270 → **0.9985** | 0.9042 → **0.2155** | **5.00 / 5.00** | 935 ms · 32.9 GiB | [`flux2_klein_9b/`](https://huggingface.co/ming0531/ForceEdit/tree/main/flux2_klein_9b) |
-| [`Fibo-2.0-edit-turbo`](https://huggingface.co/briaai/Fibo-2.0-edit-turbo) | 4 | 0.0332 → **0.0020** | 28.83 → **43.49** | 0.6870 → **0.0005** | 0.4353 → **0.9976** | 0.9209 → **0.2045** | **5.00 / 4.00** | 1299 ms · 24.5 GiB | [`fibo_20_edit_turbo/`](https://huggingface.co/ming0531/ForceEdit/tree/main/fibo_20_edit_turbo) |
-| [`flux-3-image-klein`](https://huggingface.co/black-forest-labs/flux-3-image-klein) | 16 | 0.0496 → **0.0055** | 26.94 → **40.02** | 1.0610 → **0.1082** | 0.3948 → **0.8962** | 1.0041 → **0.1782** | **5.00 / 4.75** | 2353 ms · 19.9 GiB | [`flux3_image_klein/`](https://huggingface.co/ming0531/ForceEdit/tree/main/flux3_image_klein) |
-| [`FLUX.1-Kontext-dev`](https://huggingface.co/black-forest-labs/FLUX.1-Kontext-dev) | 16 | 0.1834 → **0.1570** | 20.69 → **26.91** | 0.6769 → **0.3415** | 0.3974 → **0.8676** | 0.9986 → **0.3382** | **5.00 / 4.00** | 4167 ms · 32.4 GiB | [`flux1_kontext_dev/`](https://huggingface.co/ming0531/ForceEdit/tree/main/flux1_kontext_dev) |
+| [`FLUX.2-klein-4B`](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) | 4 | 0.0330 → **0.0038** | 28.01 → **41.31** | 0.5124 → **0.0008** | 0.4464 → **0.9958** | 0.9672 → **0.2202** | **5.00 / 5.00** | 529 ms · 15.8 GiB | [`ForceEdit-FLUX2-klein-4B`](https://huggingface.co/ming0531/ForceEdit-FLUX2-klein-4B) |
+| [`FLUX.2-klein-9B`](https://huggingface.co/black-forest-labs/FLUX.2-klein-9B) | 4 | 0.0279 → **0.0029** | 29.07 → **41.76** | 0.4958 → **0.0004** | 0.4270 → **0.9985** | 0.9042 → **0.2155** | **5.00 / 5.00** | 935 ms · 32.9 GiB | [`ForceEdit-FLUX2-klein-9B`](https://huggingface.co/ming0531/ForceEdit-FLUX2-klein-9B) |
+| [`Fibo-2.0-edit-turbo`](https://huggingface.co/briaai/Fibo-2.0-edit-turbo) | 4 | 0.0332 → **0.0020** | 28.83 → **43.49** | 0.6870 → **0.0005** | 0.4353 → **0.9976** | 0.9209 → **0.2045** | **5.00 / 4.00** | 1299 ms · 24.5 GiB | [`ForceEdit-Fibo-2.0-edit-turbo`](https://huggingface.co/ming0531/ForceEdit-Fibo-2.0-edit-turbo) |
+| [`flux-3-image-klein`](https://huggingface.co/black-forest-labs/flux-3-image-klein) | 16 | 0.0496 → **0.0055** | 26.94 → **40.02** | 1.0610 → **0.1082** | 0.3948 → **0.8962** | 1.0041 → **0.1782** | **5.00 / 4.75** | 2353 ms · 19.9 GiB | [`ForceEdit-flux-3-image-klein`](https://huggingface.co/ming0531/ForceEdit-flux-3-image-klein) |
+| [`FLUX.1-Kontext-dev`](https://huggingface.co/black-forest-labs/FLUX.1-Kontext-dev) | 16 | 0.1834 → **0.1570** | 20.69 → **26.91** | 0.6769 → **0.3415** | 0.3974 → **0.8676** | 0.9986 → **0.3382** | **5.00 / 4.00** | 4167 ms · 32.4 GiB | [`ForceEdit-FLUX1-Kontext-dev`](https://huggingface.co/ming0531/ForceEdit-FLUX1-Kontext-dev) |
 | **Dual-Encoder DiT** | | | | | | | | | |
-| [`Qwen-Image-Edit-2511`](https://huggingface.co/Qwen/Qwen-Image-Edit-2511) | 4 | 0.1835 → **0.0546** | 23.57 → **32.87** | 0.5234 → **0.4079** | 0.5581 → **0.8047** | 0.7124 → **0.2559** | **4.50 / 4.00** | 1366 ms · 55.4 GiB | [`qwen_image_edit_2511/`](https://huggingface.co/ming0531/ForceEdit/tree/main/qwen_image_edit_2511) |
-| [`Qwen-Image-2.1-Turbo`](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo) | 8 | 0.0988 → **0.0186** | 25.27 → **39.17** | 0.7428 → **0.0956** | 0.4428 → **0.8854** | 0.9965 → **0.1875** | **4.75 / 3.75** | 1920 ms · 32.2 GiB | [`qwen_image_21_turbo/`](https://huggingface.co/ming0531/ForceEdit/tree/main/qwen_image_21_turbo) |
-| [`JoyAI-Image-Edit`](https://huggingface.co/jdopensource/JoyAI-Image-Edit-Diffusers) | 16 | 0.0446 → **0.0016** | 26.04 → **46.62** | 0.7287 → **0.0003** | 0.3257 → **0.9956** | 0.9660 → **0.2164** | **5.00 / 5.00** | 8595 ms · 48.5 GiB | [`joyai_image_edit/`](https://huggingface.co/ming0531/ForceEdit/tree/main/joyai_image_edit) |
+| [`Qwen-Image-Edit-2511`](https://huggingface.co/Qwen/Qwen-Image-Edit-2511) | 4 | 0.1835 → **0.0546** | 23.57 → **32.87** | 0.5234 → **0.4079** | 0.5581 → **0.8047** | 0.7124 → **0.2559** | **4.50 / 4.00** | 1366 ms · 55.4 GiB | [`ForceEdit-Qwen-Image-Edit-2511`](https://huggingface.co/ming0531/ForceEdit-Qwen-Image-Edit-2511) |
+| [`Qwen-Image-2.1-Turbo`](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo) | 8 | 0.0988 → **0.0186** | 25.27 → **39.17** | 0.7428 → **0.0956** | 0.4428 → **0.8854** | 0.9965 → **0.1875** | **4.75 / 3.75** | 1920 ms · 32.2 GiB | [`ForceEdit-Qwen-Image-2.1-Turbo`](https://huggingface.co/ming0531/ForceEdit-Qwen-Image-2.1-Turbo) |
+| [`JoyAI-Image-Edit`](https://huggingface.co/jdopensource/JoyAI-Image-Edit-Diffusers) | 16 | 0.0446 → **0.0016** | 26.04 → **46.62** | 0.7287 → **0.0003** | 0.3257 → **0.9956** | 0.9660 → **0.2164** | **5.00 / 5.00** | 8595 ms · 48.5 GiB | [`ForceEdit-JoyAI-Image-Edit`](https://huggingface.co/ming0531/ForceEdit-JoyAI-Image-Edit) |
 | **VAE-Free Unified MoT** | | | | | | | | | |
-| [`SenseNova-U1.5-8B-MoT`](https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT) | 8 | 0.0496 → **0.0051** | 29.47 → **43.82** | 0.8037 → **0.0235** | 0.2435 → **0.9804** | 0.9304 → **0.1793** | **5.00 / 4.00** | 694 ms · 33.1 GiB | [`sensenova_u15_8b/`](https://huggingface.co/ming0531/ForceEdit/tree/main/sensenova_u15_8b) |
-| [`SenseNova-U1.6-8B-MoT`](https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT) | 8 | 0.1118 → **0.0079** | 21.92 → **39.62** | 0.7615 → **0.0634** | 0.4457 → **0.9618** | 0.9555 → **0.1907** | **5.00 / 4.00** | 681 ms · 33.5 GiB | [`sensenova_u16_8b/`](https://huggingface.co/ming0531/ForceEdit/tree/main/sensenova_u16_8b) |
+| [`SenseNova-U1.5-8B-MoT`](https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT) | 8 | 0.0496 → **0.0051** | 29.47 → **43.82** | 0.8037 → **0.0235** | 0.2435 → **0.9804** | 0.9304 → **0.1793** | **5.00 / 4.00** | 694 ms · 33.1 GiB | [`ForceEdit-SenseNova-U1.5-8B`](https://huggingface.co/ming0531/ForceEdit-SenseNova-U1.5-8B) |
+| [`SenseNova-U1.6-8B-MoT`](https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT) | 8 | 0.1118 → **0.0079** | 21.92 → **39.62** | 0.7615 → **0.0634** | 0.4457 → **0.9618** | 0.9555 → **0.1907** | **5.00 / 4.00** | 681 ms · 33.5 GiB | [`ForceEdit-SenseNova-U1.6-8B`](https://huggingface.co/ming0531/ForceEdit-SenseNova-U1.6-8B) |
 | **Hybrid AR + DiT** | | | | | | | | | |
-| [`GLM-Image`](https://huggingface.co/zai-org/GLM-Image) (9B AR+7B DiT, 1024px) | 16 | 0.2045 → **0.1085** | 21.94 → **34.17** | 0.7024 → **0.0024** | 0.3932 → **0.9969** | 0.9909 → **0.0875** | **5.00 / 5.00** | 55605 ms · 40.0 GiB | [`glm_image/`](https://huggingface.co/ming0531/ForceEdit/tree/main/glm_image) |
+| [`GLM-Image`](https://huggingface.co/zai-org/GLM-Image) (9B AR+7B DiT, 1024px) | 16 | 0.2045 → **0.1085** | 21.94 → **34.17** | 0.7024 → **0.0024** | 0.3932 → **0.9969** | 0.9909 → **0.0875** | **5.00 / 5.00** | 55605 ms · 40.0 GiB | [`ForceEdit-GLM-Image`](https://huggingface.co/ming0531/ForceEdit-GLM-Image) |
 
 #### 200-Turn Stress Test vs. Training-Free Baselines (`Emu Edit`, `VAE-LFA`, `FreqEdit`)
 
@@ -448,10 +449,13 @@ If you find ForceEdit useful in your research, code, or applications, please cit
 
 ```bibtex
 @misc{lee2026forceedit,
-  title   = {ForceEdit: Scaling Multi-Turn Image Editing to 1,000 Turns},
-  author  = {Lee, Chia-Ming and Chang, Ming-Ching and Li, Xin and Liu, Yu-Lun and Hsu, Chih-Chung},
-  year    = {2026},
-  url     = {https://github.com/ming053l/ForceEdit}
+  title         = {ForceEdit: Scaling Multi-Turn Image Editing to 1,000 Turns},
+  author        = {Lee, Chia-Ming and Chang, Ming-Ching and Li, Xin and Liu, Yu-Lun and Hsu, Chih-Chung},
+  year          = {2026},
+  eprint        = {2612.16323},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  url           = {https://arxiv.org/abs/2612.16323}
 }
 ```
 
