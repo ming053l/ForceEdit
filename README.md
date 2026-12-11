@@ -45,6 +45,7 @@ Few-step rectified-flow editors face a sharp stability–plasticity dilemma in m
 
 ### News
 
+- **2026-12** Community **ComfyUI nodes** ([`drphero/ComfyUI-ForceEdit`](https://github.com/drphero/ComfyUI-ForceEdit), installable via ComfyUI-Manager) and **ComfyUI-format LoRAs** ([`theunlikely/ForceEdit-ComfyUI`](https://huggingface.co/theunlikely/ForceEdit-ComfyUI)) for 10 backbones are now available—thank you [@theunlikely](https://huggingface.co/theunlikely)!
 - **2026-12** Paper is live on **[arXiv (`2612.16323`)](https://arxiv.org/abs/2612.16323)**! Launched our **[Live ZeroGPU Demo Space](https://huggingface.co/spaces/ming0531/ForceEdit)** and full **[16-item Hugging Face Collection](https://huggingface.co/collections/ming0531/forceedit-6b1a75d1be8386b11617dc6f)** (Paper, Live Space, unified 11-backbone Model Zoo, 11 standalone per-backbone repos, `ForceEdit-Video-3D-PAB`, and `MagicBrush-80` Dataset Viewer).
 - **2026-12** Added **full 3-way Revelio compatibility** (`ForceEditRevelioSession` for `FLUX.2-klein-9B`, `ForceEditRevelioKontextSession` for `FLUX.1-Kontext-dev`, and zero-shot `ForceEditRevelioVideoSession` / `Progressive3DAnchor` for `LTX-2.5 22B` EditAnything v2) plus first-class **`--passing pixel | latent`** mode (`ForceEdit*`).
 - **2026-12** Released the `forceedit` Python package, multi-backbone DSF training scripts, training-free PAB plug-in, and interactive [Project Page](https://ming053l.github.io/ForceEdit/).
@@ -156,6 +157,13 @@ python scripts/infer.py \
   --chain-json examples/example_chain.json \
   --out-dir outputs/demo_forceedit_revelio
 ```
+
+### 3. ComfyUI Support (Community)
+
+Prefer ComfyUI over `diffusers`? A community port by [@theunlikely](https://huggingface.co/theunlikely) provides native ComfyUI nodes (Multi-Turn Sampler + single-turn PAB Init/Blend/Commit) and ComfyUI-format LoRAs across 10 backbones (`FLUX.2-klein-4B/9B`, `flux-3-image-klein`, `FLUX.1-Kontext-dev`, `Fibo-2.0-edit-turbo`, `Qwen-Image-Edit-2511`, `Qwen-Image-2.1-Turbo`, `JoyAI-Image-Edit`, `SenseNova-U1.5/U1.6-8B`):
+
+- **Custom Nodes (ComfyUI-Manager):** [`drphero/ComfyUI-ForceEdit`](https://github.com/drphero/ComfyUI-ForceEdit) (`comfy node install comfyui-forceedit` or search `"ForceEdit"` in ComfyUI-Manager)
+- **ComfyUI-Format DSF LoRAs:** [`theunlikely/ForceEdit-ComfyUI`](https://huggingface.co/theunlikely/ForceEdit-ComfyUI) *(community-converted weights; see repo README for licensing and attribution)*
 
 ---
 
