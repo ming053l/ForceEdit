@@ -167,6 +167,27 @@ class ForceEditSession:
             cond_ids = self.backend.pipe._prepare_image_ids(cond_grids).to(self.backend.device)
             img_ids = torch.cat([self.latent_ids, cond_ids], dim=1)
 
+        use_blended_flow = (
+            self.cfg.beta_flow > 0.0
+            and (self.cfg.adaptive_lambda or self.cfg.lambda_anchor > 0.0)
+            and int(num_inference_steps) >= 2
+        )
+        live_mask_fn = None
+        if use_blended_flow:
+            def _live_mask_fn(x0_hat: torch.Tensor) -> Tuple[Optional[torch.Tensor], bool]:
+                if self.cfg.detector == "latent":
+                    return self.anchor.estimate_live_mask(z_prev=self.cur_packed, z_est=x0_hat)
+                est_q = quantize_tensor_u8(
+                    self.backend.decode_packed(x0_hat.to(self.backend.dtype), self.latent_ids, self.h_lat, self.w_lat)
+                )
+                return self.anchor.estimate_live_mask(
+                    z_prev=self.cur_packed,
+                    z_est=x0_hat,
+                    est_tensor=est_q,
+                )
+
+            live_mask_fn = _live_mask_fn
+
         out_packed = self.backend.sample_euler(
             cond_packed=cond_packed,
             latent_ids=self.latent_ids,
@@ -179,6 +200,9 @@ class ForceEditSession:
             early_stop_tol=early_stop_tol,
             min_steps=min_steps,
             img_ids=img_ids,
+            z_anchor=self.anchor.z_anchor if use_blended_flow else None,
+            beta_flow=self.cfg.beta_flow if use_blended_flow else 0.0,
+            live_mask_fn=live_mask_fn,
         )
 
         # Zero-decode fast path when latent detector + closed latent passing + lazy decode are all active

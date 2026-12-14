@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 from PIL import Image
@@ -352,6 +352,9 @@ class Flux2KleinBackend:
         early_stop_tol: float = 0.0,
         min_steps: int = 2,
         img_ids: Optional[torch.Tensor] = None,
+        z_anchor: Optional[torch.Tensor] = None,
+        beta_flow: float = 0.0,
+        live_mask_fn: Optional[Callable[[torch.Tensor], Tuple[Optional[torch.Tensor], bool]]] = None,
     ) -> torch.Tensor:
         bsz, n_tgt, _ = latent_ids.shape
         ch = cond_packed.shape[2]
@@ -380,6 +383,9 @@ class Flux2KleinBackend:
             solver=solver,
             early_stop_tol=early_stop_tol,
             min_steps=min_steps,
+            z_anchor=z_anchor,
+            beta_flow=beta_flow,
+            live_mask_fn=live_mask_fn,
         )
         self.last_steps_run = steps_run
         return x_out.to(self.dtype)

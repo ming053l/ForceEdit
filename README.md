@@ -38,7 +38,7 @@ Few-step rectified-flow editors face a sharp stability–plasticity dilemma in m
 |---|---|
 | 🎯 **Eliminates teacher color bias** | Subtracts uniform CFG darkening/cooling strictly over unedited tokens (median or adaptive 1D Otsu) with no paired edit targets |
 | 🔁 **Pixel-space re-encoding resilience** | Trains directly on decoded, 8-bit quantized, re-encoded rollouts (PNG & lossy JPEG-90 robust) |
-| ⚓ **Progressive Anchor Blending (PAB)** | Blends an evolving progressive anchor *before* denoising at $O(1)$ token cost: deletions stay gone, seams harmonize via self-attention |
+| ⚓ **Progressive Anchor Blending (PAB)** | Blends an evolving anchor *before* denoising (`Eq. 4`), guides unedited ODE paths via **Blended-Flow Anchoring** (`Eq. 5`, `β=0.50`), and commits edits via a **dual-reference guarded mask** (`Eq. 6`) at $O(1)$ token cost |
 | 🔄 **Automatic global reset** | Detects scene-wide relighting, style transfers, and background replacements and resets the anchor cleanly |
 | ⚡ **4–8 steps, O(1) cost + 4.4× sparse** | Runs at **4–8 steps** with zero extra VRAM (`0.78–1.30 s/turn`), composes with **Revelio** for **`502 ms/turn`** (`0.56×` at 512px) / **`4.44×` DiT speed-up** at 1024px, and outpaces 30–50-step rollout/video baselines by **5.4–22×** |
 | 🧩 **11 editors + zero-shot 3D video** | Verified across **11 open-weight image editors** (4 architecture families: latent, dual-encoder, VAE-free, hybrid AR+DiT) and zero-shot **3D video editing** (`Wan2.2-5B`, `LTX-2.5 22B`) |
@@ -94,6 +94,8 @@ session = ForceEditSession(
     height=512,
     pab_config=PABConfig(
         lambda_anchor=0.90,
+        beta_flow=0.50,        # Eq. (5) Blended-Flow ODE anchoring (set 0.0 for pre-DiT blend only)
+        dual_ref_mask=True,    # Eq. (6) dual-reference guarded mask min(d_prev, d_anchor)
         detector="lab",        # or "latent" for zero-decode latent mask detection
         passing="pixel",       # "pixel" (default pixel re-encoding) or "latent" (closed latent-only)
     ),

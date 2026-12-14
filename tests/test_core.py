@@ -18,6 +18,7 @@ from forceedit import (
     compute_dmd_target,
     compute_otsu_background_mask,
     debias_teacher_prediction,
+    detect_lab_dual_edit_mask,
     detect_latent_edit_mask,
     detect_latent_edit_mask_tensor,
     integrate_rectified_flow,
@@ -382,6 +383,87 @@ def test_cli_chain_json_and_diffusers_compat():
         assert out_bf16.dtype == torch.bfloat16
 
 
+def test_blended_flow_ode_and_dual_ref_guarded_mask():
+    # 1) Eq. (5) Blended-Flow ODE anchoring: pulls unedited tokens onto anchor geodesic & mixes v_anchor,
+    #    leaves edited tokens untouched, and disables both on global edits.
+    sigmas = torch.tensor([1.0, 0.72, 0.41, 0.16, 0.0], dtype=torch.float32)
+    z_anc = torch.zeros(1, 4, 3)
+    x0 = torch.tensor([[[1.0, -1.0, 0.5], [0.5, 0.5, -0.5], [-1.0, 0.2, 0.8], [0.3, -0.7, 0.2]]])
+    # Drifted constant velocity pointing toward target = +2.0 everywhere
+    target_drifted = torch.full((1, 4, 3), 2.0)
+
+    def vel_drifted(_x, _s):
+        return x0 - target_drifted
+
+    # Mask: tokens 0..1 edited (alpha=1), tokens 2..3 unedited (alpha=0)
+    alpha = torch.tensor([[[1.0], [1.0], [0.0], [0.0]]])
+
+    x_base, _ = integrate_rectified_flow(vel_drifted, x0, sigmas, solver="euler")
+    x_bf, _ = integrate_rectified_flow(
+        vel_drifted,
+        x0,
+        sigmas,
+        solver="euler",
+        z_anchor=z_anc,
+        beta_flow=0.50,
+        live_mask_fn=lambda _x0h: (alpha, False),
+    )
+    x_glob, _ = integrate_rectified_flow(
+        vel_drifted,
+        x0,
+        sigmas,
+        solver="euler",
+        z_anchor=z_anc,
+        beta_flow=0.50,
+        live_mask_fn=lambda _x0h: (alpha, True),
+    )
+    # Edited tokens remain identical to base Euler trajectory
+    assert torch.allclose(x_bf[:, :2], x_base[:, :2], atol=1e-5)
+    # Unedited tokens pulled strongly toward z_anchor=0 (x_geo at k=2 + beta=0.5 v_anchor at k=3 -> exact 0.5 * s3 * (x0 - target))
+    assert x_bf[:, 2:].abs().mean().item() < x_base[:, 2:].abs().mean().item() * 0.20
+    # Global edit disables Blended-Flow completely -> bit-exact match to base Euler
+    assert torch.allclose(x_glob, x_base, atol=1e-6)
+
+    # 2) Eq. (6) Dual-reference guarded mask min(d_prev, d_anchor) rejects reversions/oscillations toward anchor
+    arr_anc = np.full((64, 64, 3), 120, dtype=np.uint8)
+    arr_prev = arr_anc.copy()
+    arr_prev[16:40, 16:40] = [240, 40, 40]  # temporary jitter/perturbation in prev only
+    # Candidate jumps back to anchor -> differs strongly from prev, matches anchor -> dual-ref rejects commit!
+    im_anc = Image.fromarray(arr_anc)
+    im_prev = Image.fromarray(arr_prev)
+    m_rev, is_rst, _ = detect_lab_dual_edit_mask(im_prev, im_anc, im_anc, 64, 64, 4, 4)
+    assert not is_rst and m_rev.sum().item() == 0.0, "Dual-ref mask must reject reversion toward anchor"
+
+    # Genuine new edit differing from BOTH prev and anchor commits cleanly
+    arr_new = arr_anc.copy()
+    arr_new[16:40, 16:40] = [40, 220, 40]
+    im_new = Image.fromarray(arr_new)
+    m_new, is_rst2, _ = detect_lab_dual_edit_mask(im_prev, im_anc, im_new, 64, 64, 4, 4)
+    assert not is_rst2 and m_new.mean().item() > 0.10
+
+    # Pure-PyTorch latent dual-ref guard rejects reversion toward z_anchor while committing genuine edits
+    z_a = torch.zeros(1, 64, 8)
+    z_p = z_a.clone()
+    for r in (4, 5):
+        for c in (4, 5):
+            z_p[0, r * 8 + c, :] = 3.0
+    m_lat_rev, rst_lat, _ = detect_latent_edit_mask_tensor(z_p, z_a, 8, 8, use_edge=False, z_anchor=z_a)
+    assert not bool(rst_lat.item()) and m_lat_rev.sum().item() == 0.0
+    z_new = z_a.clone()
+    for r in (4, 5):
+        for c in (4, 5):
+            z_new[0, r * 8 + c, :] = -3.0
+    m_lat_new, _, _ = detect_latent_edit_mask_tensor(z_p, z_new, 8, 8, use_edge=False, z_anchor=z_a)
+    assert m_lat_new.mean().item() > 0.05
+
+    # ProgressiveAnchor.estimate_live_mask is strictly read-only
+    anc_obj = ProgressiveAnchor(z_a, 64, 64, 8, 8, config=PABConfig(detector="latent", dual_ref_mask=True))
+    z_before = anc_obj.z_anchor.clone()
+    alpha_live, is_glob_live = anc_obj.estimate_live_mask(z_p, z_new)
+    assert not is_glob_live and alpha_live.mean().item() > 0.05
+    assert torch.equal(anc_obj.z_anchor, z_before)
+
+
 if __name__ == "__main__":
     test_debias_recovers_exact_uniform_bias_latent()
     test_debias_recovers_uniform_rgb_bias_vae_free()
@@ -397,4 +479,5 @@ if __name__ == "__main__":
     test_3d_video_pab_mask_and_sparse_anchor()
     test_cli_chain_json_and_diffusers_compat()
     test_dual_encoder_anchor_and_metrics()
+    test_blended_flow_ode_and_dual_ref_guarded_mask()
     print("ALL CORE TESTS PASSED!")

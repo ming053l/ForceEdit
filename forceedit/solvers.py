@@ -10,7 +10,7 @@ Implements:
 """
 from __future__ import annotations
 
-from typing import Callable, Tuple
+from typing import Callable, Optional, Tuple
 
 import torch
 
@@ -23,6 +23,9 @@ def integrate_rectified_flow(
     solver: str = "euler",
     early_stop_tol: float = 0.0,
     min_steps: int = 2,
+    z_anchor: Optional[torch.Tensor] = None,
+    beta_flow: float = 0.0,
+    live_mask_fn: Optional[Callable[[torch.Tensor], Tuple[Optional[torch.Tensor], bool]]] = None,
 ) -> Tuple[torch.Tensor, int]:
     """Integrate rectified-flow ODE `dx/dsigma = v(x, sigma)` from `sigmas[0]` to `sigmas[-1]`.
 
@@ -33,6 +36,9 @@ def integrate_rectified_flow(
         solver: `"euler"` (1st-order) or `"ab2"` (2nd-order variable-step Adams-Bashforth, 0 extra NFE).
         early_stop_tol: If `> 0`, terminate early once `rms(x0_hat^(k) - x0_hat^(k-1)) / rms(x0_hat^(k)) < tol`.
         min_steps: Minimum number of NFEs before early stopping may trigger (at least 2).
+        z_anchor: Optional clean progressive anchor tensor matching `x0` for Eq. (5) Blended-Flow Anchoring.
+        beta_flow: Velocity-anchoring weight in `[0, 1]` on unedited tokens at the final step (`0.50` default in PAB).
+        live_mask_fn: Optional callback `(x0_hat) -> (alpha_live, is_global)` invoked at step `num_steps - 2`.
 
     Returns:
         `(x_final, steps_executed)` with `x_final` in float32.
@@ -44,11 +50,22 @@ def integrate_rectified_flow(
     if num_steps <= 0:
         raise ValueError(f"sigmas must have length >= 2, got {sigmas.shape[0]}.")
 
-    x = x0.float()
+    eps0 = x0.float()
+    x = eps0.clone()
     v_prev: torch.Tensor | None = None
     h_prev: torch.Tensor | None = None
     x0_hat_prev: torch.Tensor | None = None
     min_k = max(1, int(min_steps) - 1)
+
+    use_blended_flow = (
+        z_anchor is not None
+        and live_mask_fn is not None
+        and float(beta_flow) > 0.0
+        and num_steps >= 2
+    )
+    z_anc_f = z_anchor.float() if use_blended_flow else None
+    alpha_live: Optional[torch.Tensor] = None
+    is_global_live = False
 
     for k in range(num_steps):
         s_cur = sigmas[k]
@@ -56,6 +73,23 @@ def integrate_rectified_flow(
         h_cur = s_nxt - s_cur  # negative along descending sigma schedule
 
         v = velocity_fn(x, s_cur).float()
+
+        if use_blended_flow and k == num_steps - 2:
+            x0_hat_live = x - s_cur * v
+            alpha_live, is_global_live = live_mask_fn(x0_hat_live)
+            if alpha_live is not None and not is_global_live:
+                alpha_live = alpha_live.to(device=x.device, dtype=torch.float32).clamp(0.0, 1.0)
+
+        if (
+            use_blended_flow
+            and k == num_steps - 1
+            and alpha_live is not None
+            and not is_global_live
+            and float(s_cur.item()) > 1e-4
+        ):
+            v_anc = (x - z_anc_f) / s_cur
+            w_vel = float(beta_flow) * (1.0 - alpha_live)
+            v = (1.0 - w_vel) * v + w_vel * v_anc
 
         if early_stop_tol > 0.0:
             x0_hat = x - s_cur * v
@@ -72,6 +106,10 @@ def integrate_rectified_flow(
             x = x + h_cur * ((1.0 + ratio) * v - ratio * v_prev)
         else:
             x = x + h_cur * v
+
+        if use_blended_flow and k == num_steps - 2 and alpha_live is not None and not is_global_live:
+            x_geo = (1.0 - s_nxt) * z_anc_f + s_nxt * eps0
+            x = alpha_live * x + (1.0 - alpha_live) * x_geo
 
         v_prev = v
         h_prev = h_cur

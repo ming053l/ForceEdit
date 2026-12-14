@@ -50,6 +50,8 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--lora-subfolder", default=None, help="Optional HF subfolder (e.g., flux2_klein_9b).")
     ap.add_argument("--lora-scale", type=float, default=0.75)
     ap.add_argument("--lambda-anchor", type=float, default=0.90)
+    ap.add_argument("--beta-flow", type=float, default=0.50, help="Eq. (5) Blended-Flow ODE anchoring weight (0 to disable).")
+    ap.add_argument("--no-dual-ref", action="store_true", help="Disable Eq. (6) dual-reference min(d_prev, d_anchor) mask guard.")
     ap.add_argument("--detector", choices=["lab", "latent"], default="lab")
     ap.add_argument(
         "--passing",
@@ -126,6 +128,8 @@ def main() -> None:
     use_pab = args.mode in ("forceedit", "pab_only")
     pab_cfg = PABConfig(
         lambda_anchor=args.lambda_anchor if use_pab else 0.0,
+        beta_flow=args.beta_flow if use_pab else 0.0,
+        dual_ref_mask=not args.no_dual_ref,
         detector=args.detector,
         passing=passing,
         adaptive_lambda=args.adaptive_lambda if use_pab else False,

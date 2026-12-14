@@ -17,6 +17,8 @@ class PABConfig:
     """
 
     lambda_anchor: float = 0.90
+    beta_flow: float = 0.50  # Eq. (5) Blended-Flow ODE anchoring weight (0.0 disables in-denoiser pull)
+    dual_ref_mask: bool = True  # Eq. (6) dual-reference guarded mask min(d_prev, d_anchor)
     detector: str = "lab"  # "lab" or "latent"
     passing: str = "pixel"  # "pixel" (pixel re-encoding) or "latent" (closed latent-only)
     de_thresh: float = 8.5
@@ -55,6 +57,8 @@ class PABConfig:
             raise ValueError(f"Unsupported detector '{self.detector}'; expected 'lab' or 'latent'.")
         if not 0.0 <= self.lambda_anchor <= 1.0:
             raise ValueError(f"lambda_anchor must be in [0, 1], got {self.lambda_anchor}.")
+        if not 0.0 <= self.beta_flow <= 1.0:
+            raise ValueError(f"beta_flow must be in [0, 1], got {self.beta_flow}.")
         if self.soft_temp is None:
             self.soft_temp = 1.5 if self.detector == "lab" else 0.08
         if self.soft_temp <= 0.0:

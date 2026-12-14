@@ -1,11 +1,15 @@
 """Progressive Anchor Blending (PAB): zero-extra-token progressive anchoring.
 
 Maintains a single progressive anchor initialized to the clean origin `z_0`:
-  1. Pre-denoiser conditioning blend (zero extra tokens):
+  1. Pre-denoiser conditioning blend (Eq. 4, zero extra tokens):
          z_cond^(e) = (1 - lambda_anchor) * z_{e-1} + lambda_anchor * z_anchor^(e-1)
-  2. Local anchor update after turn e (unless the global-edit reset gate fires):
+  2. In-denoiser Blended-Flow ODE anchoring (Eq. 5, late steps K-2 and K-1):
+         x_{k+1} <- alpha_e * x_{k+1} + (1 - alpha_e) * x_geo(sigma_{k+1})
+         v_theta <- (1 - beta_flow * (1 - alpha_e)) * v_theta + beta_flow * (1 - alpha_e) * v_anchor
+  3. Dual-reference guarded local anchor update (Eq. 6-7, unless global reset fires):
+         alpha_e = Pool(M(min(d_prev, d_anchor)))
          z_anchor^(e) = (1 - alpha_e) * z_anchor^(e-1) + alpha_e * z_e
-  3. Global-edit reset gate:
+  4. Global-edit reset gate:
          if area(DeltaE > 12.0) > 0.55 or median_shift > 14.0:  z_anchor^(e) <- z_e
 """
 from __future__ import annotations
@@ -87,8 +91,19 @@ def _filter_cc_lut(raw_u8: np.ndarray, min_px: int) -> np.ndarray:
     return keep[labels].astype(np.uint8)
 
 
-def _lab_diff_to_mask_np(
-    diff: np.ndarray,
+def _centered_lab_dist_np(diff: np.ndarray, med: Optional[np.ndarray] = None) -> np.ndarray:
+    """Compute median-centered per-pixel CIE Lab Euclidean distance."""
+    if med is None:
+        sub = diff[::4, ::4] if (diff.shape[0] >= 128 and diff.shape[1] >= 128) else diff
+        med = np.median(sub.reshape(-1, 3), axis=0)
+    d0 = diff[..., 0] - med[0]
+    d1 = diff[..., 1] - med[1]
+    d2 = diff[..., 2] - med[2]
+    return np.sqrt(d0 * d0 + d1 * d1 + d2 * d2, dtype=np.float32)
+
+
+def _dist_to_mask_np(
+    dist: np.ndarray,
     height: int,
     width: int,
     h_lat: int,
@@ -99,18 +114,8 @@ def _lab_diff_to_mask_np(
     feather_px: int = 21,
     soft_mask: bool = False,
     soft_temp: float = 1.5,
-    med: Optional[np.ndarray] = None,
 ) -> Tuple[np.ndarray, np.ndarray, torch.Tensor]:
-    """Compute drift-invariant Lab edit mask from precomputed `diff = cur_lab - prev_lab`."""
-    if med is None:
-        sub = diff[::4, ::4] if (diff.shape[0] >= 128 and diff.shape[1] >= 128) else diff
-        med = np.median(sub.reshape(-1, 3), axis=0)
-    # Single-pass Euclidean norm without extra HxWx3 squaring allocation
-    d0 = diff[..., 0] - med[0]
-    d1 = diff[..., 1] - med[1]
-    d2 = diff[..., 2] - med[2]
-    dist = np.sqrt(d0 * d0 + d1 * d1 + d2 * d2, dtype=np.float32)
-
+    """Convert a per-pixel CIE Lab distance map into `(dilated_px, soft_px, turn_lat_2d)`."""
     smoothed = cv2.GaussianBlur(dist, (3, 3), 0.8)
     if soft_mask:
         z = np.clip((smoothed - de_thresh) / max(1e-4, soft_temp), -20.0, 20.0)
@@ -137,6 +142,101 @@ def _lab_diff_to_mask_np(
         mode="area",
     )
     return dilated, soft_px, turn_lat_2d
+
+
+def _lab_diff_to_mask_np(
+    diff: np.ndarray,
+    height: int,
+    width: int,
+    h_lat: int,
+    w_lat: int,
+    de_thresh: float = 8.5,
+    min_area_frac: float = 0.0002,
+    dilate_px: int = 24,
+    feather_px: int = 21,
+    soft_mask: bool = False,
+    soft_temp: float = 1.5,
+    med: Optional[np.ndarray] = None,
+    diff_anc: Optional[np.ndarray] = None,
+) -> Tuple[np.ndarray, np.ndarray, torch.Tensor]:
+    """Compute drift-invariant Lab edit mask from `diff = cur_lab - prev_lab` (optionally dual-ref)."""
+    dist = _centered_lab_dist_np(diff, med=med)
+    if diff_anc is not None:
+        dist = np.minimum(dist, _centered_lab_dist_np(diff_anc))
+    return _dist_to_mask_np(
+        dist,
+        height=height,
+        width=width,
+        h_lat=h_lat,
+        w_lat=w_lat,
+        de_thresh=de_thresh,
+        min_area_frac=min_area_frac,
+        dilate_px=dilate_px,
+        feather_px=feather_px,
+        soft_mask=soft_mask,
+        soft_temp=soft_temp,
+    )
+
+
+def detect_lab_dual_edit_mask(
+    prev_pil: Image.Image,
+    anc_pil: Image.Image,
+    cur_pil: Image.Image,
+    height: int,
+    width: int,
+    h_lat: int,
+    w_lat: int,
+    de_thresh: float = 8.5,
+    min_area_frac: float = 0.0002,
+    dilate_px: int = 24,
+    feather_px: int = 21,
+    raw_de_thresh: float = 12.0,
+    area_thresh: float = 0.55,
+    med_de_thresh: float = 14.0,
+    soft_mask: bool = False,
+    soft_temp: float = 1.5,
+) -> Tuple[torch.Tensor, bool, np.ndarray]:
+    """Eq. (6) dual-reference guarded CIE Lab edit-mask detector & global reset gate.
+
+    A pixel counts as edited only if its median-centered Lab color differs from BOTH the
+    previous output (`d_prev`) and the progressive anchor (`d_anchor`), rejecting keep-turn
+    oscillations and reversions back toward the anchor.
+
+    Returns:
+        `(turn_lat_2d, is_reset, soft_px)` with shapes `(1, 1, h_lat, w_lat)`, `bool`, `(H, W)`.
+    """
+    cur_lab = rgb_to_lab(pil_to_rgb_u8(cur_pil))
+    prev_lab = rgb_to_lab(pil_to_rgb_u8(prev_pil))
+    diff_prev = cur_lab - prev_lab
+    is_reset, _, _, med_vec = _check_global_reset_from_diff_np(
+        diff_prev,
+        raw_de_thresh=raw_de_thresh,
+        area_thresh=area_thresh,
+        med_de_thresh=med_de_thresh,
+    )
+    if is_reset:
+        return (
+            torch.ones((1, 1, h_lat, w_lat), dtype=torch.float32),
+            True,
+            np.ones((height, width), dtype=np.float32),
+        )
+    diff_anc = cur_lab - rgb_to_lab(pil_to_rgb_u8(anc_pil))
+    _, soft_px, turn_lat_2d = _lab_diff_to_mask_np(
+        diff_prev,
+        height=height,
+        width=width,
+        h_lat=h_lat,
+        w_lat=w_lat,
+        de_thresh=de_thresh,
+        min_area_frac=min_area_frac,
+        dilate_px=dilate_px,
+        feather_px=feather_px,
+        soft_mask=soft_mask,
+        soft_temp=soft_temp,
+        med=med_vec,
+        diff_anc=diff_anc,
+    )
+    return turn_lat_2d, False, soft_px
 
 
 def detect_lab_edit_mask(
@@ -219,11 +319,13 @@ def compute_lab_pab_tensor(
     med_de_thresh: float = 14.0,
     soft_mask: bool = False,
     soft_temp: float = 1.5,
+    anc_lab: Optional[torch.Tensor] = None,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Pure-PyTorch single-pass CIE Lab PAB detector & reset gate on `(1, 3, H, W)` tensors.
 
     Runs 100% on `cur_lab.device` (zero OpenCV, zero CPU-GPU transfer, zero `.item()` sync):
       - Single-pass Lab difference & median for both global reset gate and local edit mask.
+      - Optional Eq. (6) dual-reference guard `min(d_prev, d_anchor)` when `anc_lab` is supplied.
       - Separable 1D Gaussian smoothing & feathering (`O(K)` vs `O(K^2)` ops).
       - Separable `O(r)` max-pool dilation and morphological speck opening.
 
@@ -243,9 +345,16 @@ def compute_lab_pab_tensor(
     changed_frac = (de_raw_sq > (raw_de_thresh * raw_de_thresh)).float().mean()
     reset_t = (changed_frac > area_thresh) | (med_shift > med_de_thresh)
 
-    # Drift-centered Lab distance
+    # Drift-centered Lab distance (+ optional Eq. 6 dual-reference min(d_prev, d_anchor))
     dc = diff - med.view(1, 3, 1, 1)
     dist = torch.sqrt(dc.pow(2).sum(dim=1, keepdim=True) + 1e-12)  # (1, 1, H, W)
+    if anc_lab is not None:
+        diff_a = cur_lab.float() - anc_lab.float()
+        sub_a = diff_a[:, :, ::4, ::4] if (h >= 128 and w >= 128) else diff_a
+        med_a = sub_a.flatten(2).median(dim=2).values
+        dc_a = diff_a - med_a.view(1, 3, 1, 1)
+        dist_a = torch.sqrt(dc_a.pow(2).sum(dim=1, keepdim=True) + 1e-12)
+        dist = torch.minimum(dist, dist_a)
     k3h, k3v = _gaussian_1d_kernel(3, 0.8, device)
     smoothed = _separable_blur_2d(dist, k3h, k3v)
 
@@ -303,6 +412,27 @@ def _prune_small_cc_tensor(raw_2d: torch.Tensor, min_tokens: int, ones_3x3: torc
     return torch.from_numpy(clean_u8.astype(np.float32)).view(1, 1, *raw_u8.shape).to(raw_2d.device)
 
 
+def _latent_centered_score(
+    dz_c: torch.Tensor,
+    h_lat: int,
+    w_lat: int,
+    use_edge: bool,
+    edge_weight: float,
+    sobel_x: torch.Tensor,
+) -> torch.Tensor:
+    """Compute per-token RMS (+ optional Sobel edge energy) on median-centered `(1, N, C)` diff."""
+    ch = dz_c.shape[-1]
+    d_tok = torch.sqrt(dz_c.pow(2).mean(dim=-1) + 1e-12).view(1, 1, h_lat, w_lat)
+    if not use_edge:
+        return d_tok
+    dz_grid = dz_c.transpose(1, 2).reshape(1, ch, h_lat, w_lat)
+    dz_pad = F.pad(dz_grid, (1, 1, 1, 1), mode="replicate")
+    gx = F.conv2d(dz_pad, sobel_x.view(1, 1, 3, 3).expand(ch, 1, 3, 3), groups=ch)
+    gy = F.conv2d(dz_pad, sobel_x.t().view(1, 1, 3, 3).expand(ch, 1, 3, 3), groups=ch)
+    g_tok = torch.sqrt((gx.pow(2) + gy.pow(2)).mean(dim=1, keepdim=True) + 1e-12)
+    return torch.sqrt(d_tok.pow(2) + (edge_weight * g_tok).pow(2) + 1e-12)
+
+
 def detect_latent_edit_mask_tensor(
     z_prev: torch.Tensor,
     z_cur: torch.Tensor,
@@ -317,16 +447,18 @@ def detect_latent_edit_mask_tensor(
     tau_med_lat: float = 0.38,
     soft_mask: bool = False,
     soft_temp: float = 0.08,
+    z_anchor: Optional[torch.Tensor] = None,
 ) -> Tuple[torch.Tensor, torch.Tensor, Tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
     """Zero-sync, 100% pure-PyTorch latent-space edit-mask detector & global reset gate.
 
     Executes completely on `z_cur.device` with zero OpenCV calls, zero `.cpu()` transfers,
-    and zero `.item()` stream synchronizations. Bit-exact to the OpenCV reference for `min_tokens=2`.
+    and zero `.item()` stream synchronizations. Supports optional Eq. (6) dual-reference
+    `min(d_prev, d_anchor)` filtering when `z_anchor` is supplied.
 
     Returns:
         `(alpha_lat, reset_tensor, (raw_rms_med_t, raw_changed_frac_t, edit_tok_frac_t))`.
     """
-    bsz, n_tok, ch = z_cur.shape
+    bsz, n_tok, _ = z_cur.shape
     if bsz != 1 or n_tok != h_lat * w_lat:
         raise ValueError(f"Expected (1, {h_lat * w_lat}, C), got {tuple(z_cur.shape)}")
 
@@ -342,17 +474,12 @@ def detect_latent_edit_mask_tensor(
     raw_changed_frac_t = (d_raw > tau_glob_lat).float().mean()
     reset_t = (raw_changed_frac_t > global_area_thresh) | (raw_rms_med_t > tau_med_lat)
 
-    d_tok = torch.sqrt(dz_c.pow(2).mean(dim=-1) + 1e-12).view(1, 1, h_lat, w_lat)
-    if use_edge:
-        dz_grid = dz_c.transpose(1, 2).reshape(1, ch, h_lat, w_lat)
-        kx = ker["sobel_x"]
-        dz_pad = F.pad(dz_grid, (1, 1, 1, 1), mode="replicate")
-        gx = F.conv2d(dz_pad, kx.view(1, 1, 3, 3).expand(ch, 1, 3, 3), groups=ch)
-        gy = F.conv2d(dz_pad, kx.t().view(1, 1, 3, 3).expand(ch, 1, 3, 3), groups=ch)
-        g_tok = torch.sqrt((gx.pow(2) + gy.pow(2)).mean(dim=1, keepdim=True) + 1e-12)
-        score = torch.sqrt(d_tok.pow(2) + (edge_weight * g_tok).pow(2) + 1e-12)
-    else:
-        score = d_tok
+    score = _latent_centered_score(dz_c, h_lat, w_lat, use_edge, edge_weight, ker["sobel_x"])
+    if z_anchor is not None:
+        dz_a = z_cur.float() - z_anchor.float()
+        dz_ac = dz_a - dz_a.median(dim=1, keepdim=True).values
+        score_a = _latent_centered_score(dz_ac, h_lat, w_lat, use_edge, edge_weight, ker["sobel_x"])
+        score = torch.minimum(score, score_a)
 
     smoothed = _separable_blur_2d(score, ker["g07_h"], ker["g07_v"])
     if soft_mask:
@@ -388,6 +515,7 @@ def detect_latent_edit_mask(
     tau_med_lat: float = 0.38,
     soft_mask: bool = False,
     soft_temp: float = 0.08,
+    z_anchor: Optional[torch.Tensor] = None,
 ) -> Tuple[torch.Tensor, bool, Dict[str, float]]:
     """Zero-decode latent-space edit-mask detector and global reset gate on packed `(1, N, C)` tokens."""
     alpha_lat, reset_t, (raw_rms_med_t, raw_changed_frac_t, edit_tok_frac_t) = detect_latent_edit_mask_tensor(
@@ -404,6 +532,7 @@ def detect_latent_edit_mask(
         tau_med_lat=tau_med_lat,
         soft_mask=soft_mask,
         soft_temp=soft_temp,
+        z_anchor=z_anchor,
     )
     return alpha_lat, bool(reset_t.item()), {
         "raw_rms_med": float(raw_rms_med_t.item()),
@@ -498,9 +627,13 @@ class ProgressiveAnchor:
         self.reset_turns: List[int] = []
         self.last_edit_frac: float = 0.0
         self._prev_lab_np: Optional[np.ndarray] = None
+        self._anc_lab_np: Optional[np.ndarray] = None
         self._prev_pil_id: Optional[int] = None
         self._prev_lab_tensor: Optional[torch.Tensor] = (
             rgb_tensor_to_lab(init_tensor, value_range="-1_1") if init_tensor is not None else None
+        )
+        self._anc_lab_tensor: Optional[torch.Tensor] = (
+            self._prev_lab_tensor.clone() if self._prev_lab_tensor is not None else None
         )
         # Per-token anchor confidence in [0, 1] for spatially varying adaptive_lambda blending
         self.token_confidence: torch.Tensor = torch.ones(
@@ -511,13 +644,106 @@ class ProgressiveAnchor:
         self,
         cur_pil: Optional[Image.Image] = None,
         cur_tensor: Optional[torch.Tensor] = None,
+        sync_anchor: bool = True,
     ) -> None:
         """Refresh cached CIE Lab reference after emitting a committed latent anchor frame."""
         if cur_tensor is not None:
-            self._prev_lab_tensor = rgb_tensor_to_lab(cur_tensor, value_range="-1_1")
+            lab_t = rgb_tensor_to_lab(cur_tensor, value_range="-1_1")
+            self._prev_lab_tensor = lab_t
+            if sync_anchor:
+                self._anc_lab_tensor = lab_t.clone()
         if cur_pil is not None:
-            self._prev_lab_np = rgb_to_lab(pil_to_rgb_u8(cur_pil))
+            lab_np = rgb_to_lab(pil_to_rgb_u8(cur_pil))
+            self._prev_lab_np = lab_np
             self._prev_pil_id = id(cur_pil)
+            if sync_anchor:
+                self._anc_lab_np = lab_np.copy()
+
+    def estimate_live_mask(
+        self,
+        z_prev: torch.Tensor,
+        z_est: torch.Tensor,
+        prev_pil: Optional[Image.Image] = None,
+        est_pil: Optional[Image.Image] = None,
+        est_tensor: Optional[torch.Tensor] = None,
+    ) -> Tuple[torch.Tensor, bool]:
+        """Read-only online mask & global-reset estimate at denoising step K-2 for Eq. (5) Blended-Flow.
+
+        Does not mutate anchor state or cached previous-turn Lab references.
+        """
+        if self.cfg.detector == "latent":
+            alpha_lat, reset_t, _ = detect_latent_edit_mask_tensor(
+                z_prev=z_prev,
+                z_cur=z_est,
+                h_lat=self.h_lat,
+                w_lat=self.w_lat,
+                tau_lat=self.cfg.tau_lat,
+                use_edge=True,
+                edge_weight=self.cfg.edge_weight,
+                global_area_thresh=self.cfg.global_area_thresh,
+                soft_mask=self.cfg.soft_mask,
+                soft_temp=self.cfg.soft_temp,
+                z_anchor=self.z_anchor if self.cfg.dual_ref_mask else None,
+            )
+            return alpha_lat, bool(reset_t.item())
+
+        if est_tensor is not None and self._prev_lab_tensor is not None:
+            est_lab_t = rgb_tensor_to_lab(est_tensor, value_range="-1_1")
+            anc_lab_t = self._anc_lab_tensor if self.cfg.dual_ref_mask else None
+            alpha_lat, reset_t = compute_lab_pab_tensor(
+                prev_lab=self._prev_lab_tensor,
+                cur_lab=est_lab_t,
+                h_lat=self.h_lat,
+                w_lat=self.w_lat,
+                de_thresh=self.cfg.de_thresh,
+                min_area_frac=self.cfg.min_area_frac,
+                dilate_px=self.cfg.dilate_px,
+                feather_px=self.cfg.feather_px,
+                raw_de_thresh=self.cfg.global_raw_de_thresh,
+                area_thresh=self.cfg.global_area_thresh,
+                med_de_thresh=self.cfg.global_med_de_thresh,
+                soft_mask=self.cfg.soft_mask,
+                soft_temp=self.cfg.soft_temp,
+                anc_lab=anc_lab_t,
+            )
+            return alpha_lat, bool(reset_t.item())
+
+        if prev_pil is None or est_pil is None:
+            raise ValueError("`prev_pil` and `est_pil` (or `est_tensor`) are required for live Lab mask estimation.")
+
+        prev_lab = (
+            self._prev_lab_np
+            if (self._prev_lab_np is not None and self._prev_pil_id == id(prev_pil))
+            else rgb_to_lab(pil_to_rgb_u8(prev_pil))
+        )
+        est_lab = rgb_to_lab(pil_to_rgb_u8(est_pil))
+        diff_lab = est_lab - prev_lab
+        is_reset, _, _, med_vec = _check_global_reset_from_diff_np(
+            diff_lab,
+            raw_de_thresh=self.cfg.global_raw_de_thresh,
+            area_thresh=self.cfg.global_area_thresh,
+            med_de_thresh=self.cfg.global_med_de_thresh,
+        )
+        if is_reset:
+            return torch.ones((1, self.h_lat * self.w_lat, 1), device=z_est.device, dtype=torch.float32), True
+
+        diff_anc = (est_lab - self._anc_lab_np) if (self.cfg.dual_ref_mask and self._anc_lab_np is not None) else None
+        _, _, turn_lat_2d = _lab_diff_to_mask_np(
+            diff_lab,
+            height=self.height,
+            width=self.width,
+            h_lat=self.h_lat,
+            w_lat=self.w_lat,
+            de_thresh=self.cfg.de_thresh,
+            min_area_frac=self.cfg.min_area_frac,
+            dilate_px=self.cfg.dilate_px,
+            feather_px=self.cfg.feather_px,
+            soft_mask=self.cfg.soft_mask,
+            soft_temp=self.cfg.soft_temp,
+            med=med_vec,
+            diff_anc=diff_anc,
+        )
+        return turn_lat_2d.view(1, self.h_lat * self.w_lat, 1).to(z_est.device, dtype=torch.float32), False
 
     def _update_confidence(self, alpha_lat: torch.Tensor, is_reset: bool) -> None:
         """Update per-token confidence after each turn."""
@@ -573,11 +799,13 @@ class ProgressiveAnchor:
                 global_area_thresh=self.cfg.global_area_thresh,
                 soft_mask=self.cfg.soft_mask,
                 soft_temp=self.cfg.soft_temp,
+                z_anchor=self.z_anchor if self.cfg.dual_ref_mask else None,
             )
             return self._apply_commit(turn_num, z_cur, alpha_lat, bool(reset_t.item()))
 
         if cur_tensor is not None and self._prev_lab_tensor is not None and external_edit_mask is None:
             cur_lab_t = rgb_tensor_to_lab(cur_tensor, value_range="-1_1")
+            anc_lab_t = self._anc_lab_tensor if self.cfg.dual_ref_mask else None
             alpha_lat, reset_t = compute_lab_pab_tensor(
                 prev_lab=self._prev_lab_tensor,
                 cur_lab=cur_lab_t,
@@ -592,9 +820,21 @@ class ProgressiveAnchor:
                 med_de_thresh=self.cfg.global_med_de_thresh,
                 soft_mask=self.cfg.soft_mask,
                 soft_temp=self.cfg.soft_temp,
+                anc_lab=anc_lab_t,
             )
+            is_reset = bool(reset_t.item())
             self._prev_lab_tensor = cur_lab_t
-            return self._apply_commit(turn_num, z_cur, alpha_lat, bool(reset_t.item()))
+            if self._anc_lab_tensor is None or is_reset:
+                self._anc_lab_tensor = cur_lab_t.clone()
+            else:
+                w_px = F.interpolate(
+                    alpha_lat.view(1, 1, self.h_lat, self.w_lat),
+                    size=cur_lab_t.shape[-2:],
+                    mode="bilinear",
+                    align_corners=False,
+                ).clamp(0.0, 1.0)
+                self._anc_lab_tensor = torch.lerp(self._anc_lab_tensor, cur_lab_t, w_px)
+            return self._apply_commit(turn_num, z_cur, alpha_lat, is_reset)
 
         if prev_pil is None or cur_pil is None:
             raise ValueError("`prev_pil` and `cur_pil` (or `cur_tensor`) are required when detector='lab'.")
@@ -603,6 +843,8 @@ class ProgressiveAnchor:
             prev_lab = self._prev_lab_np
         else:
             prev_lab = rgb_to_lab(pil_to_rgb_u8(prev_pil))
+        if self._anc_lab_np is None:
+            self._anc_lab_np = prev_lab.copy()
         cur_lab = rgb_to_lab(pil_to_rgb_u8(cur_pil))
         self._prev_lab_np = cur_lab
         self._prev_pil_id = id(cur_pil)
@@ -615,10 +857,12 @@ class ProgressiveAnchor:
             med_de_thresh=self.cfg.global_med_de_thresh,
         )
         if reset:
+            self._anc_lab_np = cur_lab.copy()
             ones = torch.ones((1, self.h_lat * self.w_lat, 1), device=z_cur.device, dtype=torch.float32)
             return self._apply_commit(turn_num, z_cur, ones, is_reset=True)
 
-        _, _, turn_lat_2d = _lab_diff_to_mask_np(
+        diff_anc = (cur_lab - self._anc_lab_np) if self.cfg.dual_ref_mask else None
+        _, soft_px, turn_lat_2d = _lab_diff_to_mask_np(
             diff_lab,
             height=self.height,
             width=self.width,
@@ -631,6 +875,7 @@ class ProgressiveAnchor:
             soft_mask=self.cfg.soft_mask,
             soft_temp=self.cfg.soft_temp,
             med=med_vec,
+            diff_anc=diff_anc,
         )
         alpha_lat = turn_lat_2d.view(1, self.h_lat * self.w_lat, 1).to(z_cur.device, dtype=torch.float32)
 
@@ -640,11 +885,15 @@ class ProgressiveAnchor:
                 ext = ext[..., 0]
             if ext.shape != (self.height, self.width):
                 ext = cv2.resize(ext, (self.width, self.height), interpolation=cv2.INTER_LINEAR)
+            ext_clip = np.clip(ext, 0.0, 1.0)
+            soft_px = np.maximum(soft_px, ext_clip)
             ext_lat = F.interpolate(
-                torch.from_numpy(np.clip(ext, 0.0, 1.0)).unsqueeze(0).unsqueeze(0),
+                torch.from_numpy(ext_clip).unsqueeze(0).unsqueeze(0),
                 size=(self.h_lat, self.w_lat),
                 mode="area",
             ).view(1, self.h_lat * self.w_lat, 1).to(z_cur.device, dtype=torch.float32)
             alpha_lat = torch.maximum(alpha_lat, ext_lat)
 
+        w_px_np = np.clip(soft_px, 0.0, 1.0)[..., None]
+        self._anc_lab_np = (1.0 - w_px_np) * self._anc_lab_np + w_px_np * cur_lab
         return self._apply_commit(turn_num, z_cur, alpha_lat, is_reset=False)
