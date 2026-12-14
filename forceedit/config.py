@@ -17,8 +17,8 @@ class PABConfig:
     """
 
     lambda_anchor: float = 0.90
-    beta_flow: float = 0.50  # Eq. (5) Blended-Flow ODE anchoring weight (0.0 disables in-denoiser pull)
-    dual_ref_mask: bool = True  # Eq. (6) dual-reference guarded mask min(d_prev, d_anchor)
+    beta_flow: float = 0.50  # Eq. (6) Blended-Flow ODE anchoring weight (0.0 disables in-denoiser pull)
+    dual_ref_mask: bool = True  # Eq. (7) dual-reference guarded mask min(d_prev, d_anchor)
     detector: str = "lab"  # "lab" or "latent"
     passing: str = "pixel"  # "pixel" (pixel re-encoding) or "latent" (closed latent-only)
     de_thresh: float = 8.5

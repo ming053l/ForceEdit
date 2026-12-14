@@ -1,12 +1,12 @@
 """Progressive Anchor Blending (PAB): zero-extra-token progressive anchoring.
 
 Maintains a single progressive anchor initialized to the clean origin `z_0`:
-  1. Pre-denoiser conditioning blend (Eq. 4, zero extra tokens):
+  1. Pre-denoiser conditioning blend (Eq. 5, zero extra tokens):
          z_cond^(e) = (1 - lambda_anchor) * z_{e-1} + lambda_anchor * z_anchor^(e-1)
-  2. In-denoiser Blended-Flow ODE anchoring (Eq. 5, late steps K-2 and K-1):
+  2. In-denoiser Blended-Flow ODE anchoring (Eq. 6, late steps K-2 and K-1):
          x_{k+1} <- alpha_e * x_{k+1} + (1 - alpha_e) * x_geo(sigma_{k+1})
          v_theta <- (1 - beta_flow * (1 - alpha_e)) * v_theta + beta_flow * (1 - alpha_e) * v_anchor
-  3. Dual-reference guarded local anchor update (Eq. 6-7, unless global reset fires):
+  3. Dual-reference guarded local anchor update (Eqs. 7-8, unless global reset fires):
          alpha_e = Pool(M(min(d_prev, d_anchor)))
          z_anchor^(e) = (1 - alpha_e) * z_anchor^(e-1) + alpha_e * z_e
   4. Global-edit reset gate:
@@ -196,7 +196,7 @@ def detect_lab_dual_edit_mask(
     soft_mask: bool = False,
     soft_temp: float = 1.5,
 ) -> Tuple[torch.Tensor, bool, np.ndarray]:
-    """Eq. (6) dual-reference guarded CIE Lab edit-mask detector & global reset gate.
+    """Eq. (7) dual-reference guarded CIE Lab edit-mask detector & global reset gate.
 
     A pixel counts as edited only if its median-centered Lab color differs from BOTH the
     previous output (`d_prev`) and the progressive anchor (`d_anchor`), rejecting keep-turn
@@ -325,7 +325,7 @@ def compute_lab_pab_tensor(
 
     Runs 100% on `cur_lab.device` (zero OpenCV, zero CPU-GPU transfer, zero `.item()` sync):
       - Single-pass Lab difference & median for both global reset gate and local edit mask.
-      - Optional Eq. (6) dual-reference guard `min(d_prev, d_anchor)` when `anc_lab` is supplied.
+      - Optional Eq. (7) dual-reference guard `min(d_prev, d_anchor)` when `anc_lab` is supplied.
       - Separable 1D Gaussian smoothing & feathering (`O(K)` vs `O(K^2)` ops).
       - Separable `O(r)` max-pool dilation and morphological speck opening.
 
@@ -345,7 +345,7 @@ def compute_lab_pab_tensor(
     changed_frac = (de_raw_sq > (raw_de_thresh * raw_de_thresh)).float().mean()
     reset_t = (changed_frac > area_thresh) | (med_shift > med_de_thresh)
 
-    # Drift-centered Lab distance (+ optional Eq. 6 dual-reference min(d_prev, d_anchor))
+    # Drift-centered Lab distance (+ optional Eq. 7 dual-reference min(d_prev, d_anchor))
     dc = diff - med.view(1, 3, 1, 1)
     dist = torch.sqrt(dc.pow(2).sum(dim=1, keepdim=True) + 1e-12)  # (1, 1, H, W)
     if anc_lab is not None:
@@ -452,7 +452,7 @@ def detect_latent_edit_mask_tensor(
     """Zero-sync, 100% pure-PyTorch latent-space edit-mask detector & global reset gate.
 
     Executes completely on `z_cur.device` with zero OpenCV calls, zero `.cpu()` transfers,
-    and zero `.item()` stream synchronizations. Supports optional Eq. (6) dual-reference
+    and zero `.item()` stream synchronizations. Supports optional Eq. (7) dual-reference
     `min(d_prev, d_anchor)` filtering when `z_anchor` is supplied.
 
     Returns:
@@ -667,7 +667,7 @@ class ProgressiveAnchor:
         est_pil: Optional[Image.Image] = None,
         est_tensor: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, bool]:
-        """Read-only online mask & global-reset estimate at denoising step K-2 for Eq. (5) Blended-Flow.
+        """Read-only online mask & global-reset estimate at denoising step K-2 for Eq. (6) Blended-Flow.
 
         Does not mutate anchor state or cached previous-turn Lab references.
         """

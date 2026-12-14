@@ -32,19 +32,20 @@
   <sub><b>1,000 consecutive active edits (0 keep turns, 768×768 pixel-space re-encoding on FLUX.2-klein-9B, 8-Method Comparison):</b> Vanilla, Emu Edit, VAE-LFA, FreqEdit, and sparse-token editors (<b>SpotEdit</b> &amp; <b>Revelio</b>) burn out, shift into neon artifacts, or lose room geometry under pixel re-encoding; training-free <b>PAB only</b> stabilizes structure with mild tone shift, while full <b>ForceEdit (Ours)</b> preserves room paneling, wooden floorboards, hat geometry, and crisp linework through Turn 1,000 at <b>O(1)</b> memory. Explore interactive demos on the <a href="https://ming053l.github.io/ForceEdit/">project page</a>.</sub>
 </p>
 
-Few-step rectified-flow editors face a sharp stability–plasticity dilemma in multi-turn editing: chaining edits under pixel-space re-encoding compounds reconstruction and guidance drift until scenes collapse, whereas pinning every turn to the source preserves backgrounds only by reverting deletions and stalling global edits. **ForceEdit** separates these failures into **operator-level error accumulation** and a **state-level transport conflict**, addressing each independently via **Debiased Self-Forcing (DSF)** (a mergeable rank-16 LoRA trained in <1.5 GPU-hours without paired targets) and **Progressive Anchor Blending (PAB)** (one constant-memory evolving anchor with zero extra transformer tokens)—scaling 11 open-weight editors across four architecture families to **1,000 turns**, composing orthogonally with sparse acceleration (`Revelio`, `4.44×` DiT speed-up), and transferring zero-shot to 3D video editing (`Wan2.2-5B`, `LTX-2.5 22B`).
+Few-step rectified-flow editors break down when one image is edited over many turns: chaining edits through pixel-space re-encoding compounds reconstruction error and guidance bias until scenes collapse, whereas conditioning every turn on the source keeps the background only by reverting deletions and blocking global edits. **ForceEdit** separates these failures into **operator-level error accumulation** and a **state-level transport conflict**, addressing each independently via **Debiased Self-Forcing (DSF)** (a mergeable rank-16 LoRA trained via on-policy re-encoded rollouts in <1.5 GPU-hours from source images and prompts) and **Progressive Anchor Blending (PAB)** (one constant-memory evolving anchor with zero extra transformer tokens)—scaling 11 open-weight editors across four architecture families to **1,000 turns**, composing orthogonally with sparse acceleration (`Revelio`, `4.44×` DiT speed-up), and transferring zero-shot to 3D video editing (`Wan2.2-5B`, `LTX-2.5 22B`).
 
 | Capability | What ForceEdit Does |
 |---|---|
 | 🎯 **Eliminates teacher color bias** | Subtracts uniform CFG darkening/cooling strictly over unedited tokens (median or adaptive 1D Otsu) with no paired edit targets |
 | 🔁 **Pixel-space re-encoding resilience** | Trains directly on decoded, 8-bit quantized, re-encoded rollouts (PNG & lossy JPEG-90 robust) |
-| ⚓ **Progressive Anchor Blending (PAB)** | Blends an evolving anchor *before* denoising (`Eq. 4`), guides unedited ODE paths via **Blended-Flow Anchoring** (`Eq. 5`, `β=0.50`), and commits edits via a **dual-reference guarded mask** (`Eq. 6`) at $O(1)$ token cost |
+| ⚓ **Progressive Anchor Blending (PAB)** | Blends an evolving anchor *before* denoising (`Eq. 5`), guides unedited ODE paths via **Blended-Flow Anchoring** (`Eq. 6`, `β=0.50`), and commits edits via a **dual-reference guarded mask** (`Eq. 7`) at $O(1)$ token cost |
 | 🔄 **Automatic global reset** | Detects scene-wide relighting, style transfers, and background replacements and resets the anchor cleanly |
 | ⚡ **4–8 steps, O(1) cost + 4.4× sparse** | Runs at **4–8 steps** with zero extra VRAM (`0.78–1.30 s/turn`), composes with **Revelio** for **`502 ms/turn`** (`0.56×` at 512px) / **`4.44×` DiT speed-up** at 1024px, and outpaces 30–50-step rollout/video baselines by **5.4–22×** |
 | 🧩 **11 editors + zero-shot 3D video** | Verified across **11 open-weight image editors** (4 architecture families: latent, dual-encoder, VAE-free, hybrid AR+DiT) and zero-shot **3D video editing** (`Wan2.2-5B`, `LTX-2.5 22B`) |
 
 ### News
 
+- **2026-12** Added **Blended-Flow ODE anchoring** (`Eq. 6`) & 2D **dual-reference guarded mask** (`Eq. 7`) to `ForceEditSession`, and fixed several minor CLI and `diffusers` compatibility bugs.
 - **2026-12** Community **ComfyUI nodes** ([`drphero/ComfyUI-ForceEdit`](https://github.com/drphero/ComfyUI-ForceEdit), installable via ComfyUI-Manager) and **ComfyUI-format LoRAs** ([`theunlikely/ForceEdit-ComfyUI`](https://huggingface.co/theunlikely/ForceEdit-ComfyUI)) for 10 backbones are now available—thank you [@theunlikely](https://huggingface.co/theunlikely)!
 - **2026-12** Paper is live on **[arXiv (`2612.16323`)](https://arxiv.org/abs/2612.16323)**! Launched our **[Live ZeroGPU Demo Space](https://huggingface.co/spaces/ming0531/ForceEdit)** and full **[16-item Hugging Face Collection](https://huggingface.co/collections/ming0531/forceedit-6b1a75d1be8386b11617dc6f)** (Paper, Live Space, unified 11-backbone Model Zoo, 11 standalone per-backbone repos, `ForceEdit-Video-3D-PAB`, and `MagicBrush-80` Dataset Viewer).
 - **2026-12** Added **full 3-way Revelio compatibility** (`ForceEditRevelioSession` for `FLUX.2-klein-9B`, `ForceEditRevelioKontextSession` for `FLUX.1-Kontext-dev`, and zero-shot `ForceEditRevelioVideoSession` / `Progressive3DAnchor` for `LTX-2.5 22B` EditAnything v2) plus first-class **`--passing pixel | latent`** mode (`ForceEdit*`).
@@ -55,7 +56,7 @@ Few-step rectified-flow editors face a sharp stability–plasticity dilemma in m
 - ✅ Core `forceedit` package (DSF debiasing, Lab & zero-decode latent PAB, dual-encoder anchor sync, drop-in `ForceEditSession` with `passing="pixel" | "latent"`)
 - ✅ **Zero-shot 3D Video PAB** (`forceedit/video_pab.py`: `Progressive3DAnchor`, `compute_3d_lab_dual_mask`, `ForceEditRevelioVideoSession` for `Wan2.2-5B` & `LTX-2.5 22B`)
 - ✅ **Full 3-way Revelio-compatible sparse acceleration** (`Klein-9B` up to `4.44×` DiT, `Kontext-dev`, and `LTX-2.5` Video `1.78×–1.83×` DiT with clean progressive anchoring)
-- ✅ Multi-backbone DSF LoRA trainers (`FLUX.2-klein-4B/9B`, `flux-3-image-klein`, `FLUX.1-Kontext-dev`, `Fibo-2.0-edit-turbo`, `Qwen-Image-2.1-Turbo`, `Qwen-Image-Edit-2511`, `JoyAI-Image-Edit`, `SenseNova-U1.5/U1.6-8B-MoT`, `GLM-Image`)
+- ✅ Core-backbone on-policy DSF LoRA trainers (`scripts/train_flux2.py`, `scripts/train_qwen2511.py`, `scripts/train_sensenova.py`) + pretrained LoRA weights for all 11 open-weight editors
 - ✅ Training-free baselines (`Emu Edit`, `VAE-LFA`, `FreqEdit`) and unit test suite (`tests/test_core.py`)
 - ✅ Complete [Hugging Face Collection](https://huggingface.co/collections/ming0531/forceedit-6b1a75d1be8386b11617dc6f): [Live ZeroGPU Space](https://huggingface.co/spaces/ming0531/ForceEdit), all **11 open-weight LoRAs** ([`ming0531/ForceEdit`](https://huggingface.co/ming0531/ForceEdit)), standalone core & video repos, and [`MagicBrush-80`](https://huggingface.co/datasets/ming0531/ForceEdit-MagicBrush-80) dataset
 
@@ -94,8 +95,8 @@ session = ForceEditSession(
     height=512,
     pab_config=PABConfig(
         lambda_anchor=0.90,
-        beta_flow=0.50,        # Eq. (5) Blended-Flow ODE anchoring (set 0.0 for pre-DiT blend only)
-        dual_ref_mask=True,    # Eq. (6) dual-reference guarded mask min(d_prev, d_anchor)
+        beta_flow=0.50,        # Eq. (6) Blended-Flow ODE anchoring (set 0.0 for pre-DiT blend only)
+        dual_ref_mask=True,    # Eq. (7) dual-reference guarded mask min(d_prev, d_anchor)
         detector="lab",        # or "latent" for zero-decode latent mask detection
         passing="pixel",       # "pixel" (default pixel re-encoding) or "latent" (closed latent-only)
     ),
@@ -287,7 +288,7 @@ Chaining edits across pixel-space re-encoding exposes a subtle distillation trap
 
 Static source conditioning halts background drift only by fighting every edit—resurrecting deletions and stalling global changes. PAB replaces growing frame histories with a single evolving anchor at **$O(1)$ memory**:
 - **Pre-denoiser & ODE steering:** Blends the progressive anchor into the single conditioning state ($\lambda_{\text{anchor}} = 0.90$, **zero extra transformer tokens**) and gently guides untouched regions along the anchor's rectified-flow trajectory.
-- **Guarded local commit & global reset:** Dual-reference hysteresis and spectral gating commit verified local edits while rejecting keep-turn noise, and a global reset gate refreshes the anchor cleanly on relighting or style shifts.
+- **Guarded local commit & global reset:** Dual-reference gating (`min(d_prev, d_anchor)`) and connected-component filtering commit verified local edits while rejecting keep-turn noise, and a global reset gate refreshes the anchor cleanly on relighting or style shifts.
 - **Universal & composable:** Supports both `pixel` re-encoding and `latent`-only passing, pairs orthogonally with sparse-token routers (**Revelio**, `4.44×` DiT speed-up), and lifts zero-shot to 3D video latents (`Wan2.2-5B`, `LTX-2.5 22B`).
 
 > **Why both levels are required:** *DSF only* cancels directional color bias, yet zero-mean codec residuals still random-walk over long chains; *PAB only* bounds spatial variance, yet an uncalibrated operator slowly bakes tint into the anchor. Combining both holds a flat fidelity plateau across **1,000 turns**.
@@ -295,7 +296,7 @@ Static source conditioning halts background drift only by fighting every edit—
 <details>
 <summary><b>Paper Abstract</b></summary>
 
-> Few-step rectified-flow editors face a sharp stability–plasticity dilemma in multi-turn editing: chaining edits under pixel-space re-encoding compounds reconstruction and guidance drift until scenes collapse, whereas pinning every turn to the source preserves backgrounds only by reverting deletions and stalling global edits. We separate these failures into *operator-level error accumulation* and a *state-level transport conflict*, and introduce **ForceEdit** to address each independently. At the operator level, **Debiased Self-Forcing (DSF)** subtracts uniform teacher bias over unedited tokens on pixel-space self-rollouts, training a mergeable rank-16 LoRA in <1.5 GPU-hours without paired targets. At the state level, **Progressive Anchor Blending (PAB)** replaces growing caches with one constant-memory anchor that steers unedited flow trajectories, commits verified local edits via a guarded mask, and resets on global shifts. Across 11 open-weight editors (four families), ForceEdit outperforms filtering, rollout-tuned, KV-cached, and sparse-token baselines at flat cost, scaling preserve-heavy and consecutive active editing to **1,000 turns**, composing orthogonally with sparse acceleration, and transferring zero-shot to 3D video editing (Wan2.2-5B, LTX-2.5 22B) through 100 active turns.
+> Few-step rectified-flow editors break down when one image is edited over many turns. Chaining edits through pixel-space re-encoding compounds reconstruction error and guidance bias until the scene collapses, whereas conditioning every turn on the source keeps the background only by reverting deletions and blocking global edits. We trace these failures to two separate causes, *operator-level error accumulation* and a *state-level transport conflict*, and introduce **ForceEdit**, which addresses each with its own module. **Debiased Self-Forcing (DSF)** fine-tunes a small LoRA via on-policy re-encoded rollouts and removes the teacher's uniform color bias on unedited tokens, training from source images and prompts in under 1.5 GPU-hours. **Progressive Anchor Blending (PAB)** keeps a single constant-memory anchor that pulls unedited regions back during denoising, absorbs verified local edits, and resets on global edits. Across 11 open-weight editors from four architecture families, ForceEdit outperforms filtering, rollout-tuning, KV-cache, and sparse-token baselines at nearly unchanged cost. It keeps edits and backgrounds stable for **1,000 turns**, combines with sparse-token acceleration, and transfers without retraining to multi-turn video editing on Wan2.2-5B and LTX-2.5 22B for 100 turns.
 
 </details>
 
@@ -313,8 +314,8 @@ Zero-shot evaluation across our four core backbones (`512×512`, pixel-space re-
 | | PAB only (training-free) | 4 | 32.53 | 0.0143 | 3.42 | 0.3014 | **4.47** | 701 ms (100t) |
 | | **ForceEdit (Ours)** | **4** | **41.31** | **0.0038** | **1.23** | **0.2805** | **4.47** | **782 ms (1.13×)** |
 | **FLUX.2-klein-9B** | Vanilla | 4 | 29.07 | 0.0279 | 4.51 | 0.3906 | 4.11 | — |
-| | SpotEdit (Pixel) | 4 | 34.65 | 0.0148 | 2.66 | 0.3754 | 4.30 | — |
-| | Revelio (Pixel) | 4 | 35.17 | 0.0147 | 2.55 | 0.3791 | 4.25 | — |
+| | SpotEdit (Pixel) | 4 | 34.65 | 0.0148 | 2.57 | 0.3754 | 4.20 | — |
+| | Revelio (Pixel) | 4 | 35.17 | 0.0147 | 2.47 | 0.3791 | 4.28 | — |
 | | MT-OPSD (30-step LoRA) | 30 | 30.54 | 0.0349 | 4.00 | 0.4182 | 3.65 | 14.30 s (15.9×, 30t) |
 | | TailSteer (50-step full) | 50 | 32.83 | 0.0190 | 2.75 | 0.3758 | 4.35 | 19.68 s (21.8×, 30t) |
 | | **ForceEdit (Ours, Pixel)** | **4** | **41.76** | **0.0029** | **1.19** | **0.3143** | **4.47** | **0.90 s (1.0×, 100t)** |
@@ -323,13 +324,13 @@ Zero-shot evaluation across our four core backbones (`512×512`, pixel-space re-
 | **Qwen-Image-Edit-2511** | Vanilla | 4 | 23.57 | 0.1835 | 7.70 | 0.4227 | 4.31 | — |
 | | MT-OPSD (30-step LoRA) | 30 | 27.75 | 0.0598 | 4.85 | 0.4428 | 4.35 | 17.77 s (13.7×, 30t) |
 | | **ForceEdit (Ours)** | **4** | **32.87** | **0.0546** | **3.32** | **0.3711** | **4.44** | **1.30 s (1.0×, 100t)** |
-| **SenseNova-U1.5-8B** | Vanilla | 8 | 29.47 | 0.0496 | 3.73 | 0.4695 | 4.14 | - |
+| **SenseNova-U1.5-8B** | Vanilla | 8 | 29.47 | 0.0496 | 3.73 | 0.4695 | 4.14 | — |
 | | TailSteer (50-step full) | 50 | 27.06 | 0.0910 | 5.24 | 0.6134 | 2.97 | 5.91 s (5.4×, 100t) |
 | | MT Forcing (8-step full, FIFO8 KV) | 8 | 25.39 | 0.0824 | 4.55 | **0.2956** | 4.34 | 1.33 s (1.2×, 100t) |
 | | **ForceEdit (Ours)** | **8** | **43.82** | **0.0051** | **0.88** | 0.3206 | **4.40** | **1.09 s (1.0×, 100t)** |
 | **VINCIE-3B** (video) | Video-prior (10M videos) | 50 | 28.02 | 0.0711 | 4.94 | 0.5022 | 2.56 | 26.40 s (>18×, 30t; 49.1 s @ T30) |
 
-On **10-Turn Add & Preserve** (100 images × 10 cumulative pixel-re-encoded edits), ForceEdit holds a flat #1 plateau on both `FLUX.2-klein-9B` (**+15.9 dB** over vanilla: `16.13 → 32.04 dB`, **3.83 DRS**, **10.00 CC**, `3.58 ΔE` at `9.80% COA@10`) and `SenseNova-U1.5-8B-MoT` (**+13.0 dB** over vanilla and **+3.02 dB** over MT Forcing: `29.15 dB` PSNR, **4.170 DRS**, `9.35 CC`, `0.877` SSIM at `78.00% COA@10` vs. MT Forcing's `10.10%`). On **ActiveEdit-1000** (1,000 consecutive active edits on `SenseNova-U1.5-8B-MoT`), ForceEdit sustains `23.51 dB` PSNR, `0.813` SSIM, `0.068` DINOv2, `100.0%` edit adherence, and `4.13` DRS at Turn 1,000, while vanilla (`0.168` SSIM), MT Forcing (`0.253`), and Emu Edit (`0.517`) collapse. Lifting PAB zero-shot to 3D video latents (`Wan2.2-5B` and `LTX-2.5 22B` / EditAnything v2) likewise eliminates spatial collapse and flicker through 100 consecutive active video edits at constant VRAM, and composes orthogonally with Revelio Video (`1.78×–1.83×` DiT speed-up).
+On **10-Turn Add & Preserve** (100 images × 10 cumulative pixel-re-encoded edits), ForceEdit holds a flat #1 plateau on both `FLUX.2-klein-9B` (**+15.9 dB** over vanilla: `16.13 → 32.04 dB`, **3.83 DRS**, **10.00 CC**, `3.58 ΔE` at `9.80% COA@10`) and `SenseNova-U1.5-8B-MoT` (**+13.0 dB** over vanilla and **+3.02 dB** over MT Forcing: `29.15 dB` PSNR, **4.170 DRS**, `9.35 CC`, `0.877` SSIM at `78.00% COA@10` vs. MT Forcing's `10.10%`). On **ActiveEdit-1000** (1,000 consecutive active edits on `SenseNova-U1.5-8B-MoT`), ForceEdit sustains `17.57 dB` PSNR (`23.21 dB` at Turn 500), `0.809` SSIM, `100.0%` edit adherence, and `4.13` DRS at Turn 1,000 (training-free `PAB only`: `19.57 dB` PSNR, `0.830` SSIM), while vanilla (`0.173` SSIM), MT Forcing (`0.253`), and Emu Edit (`0.520`) collapse. Lifting PAB zero-shot to 3D video latents (`Wan2.2-5B` and `LTX-2.5 22B` / EditAnything v2) likewise eliminates spatial collapse and flicker through 100 consecutive active video edits at constant VRAM, and composes orthogonally with Revelio Video (`1.78×–1.83×` DiT speed-up).
 
 <p align="center"><img src="docs/activeedit_1000.png" width="900" alt="ActiveEdit-1000: 1,000 consecutive active edits"></p>
 
@@ -379,7 +380,7 @@ Across all 11 open-weight backbones (4 architecture families), training-free fil
 
 ## Training DSF LoRAs
 
-DSF requires only source images and sequential instructions (plus compound prompts—no paired target images). We provide a ready-to-train **open-domain 80-chain bundle** (`400 turns`, `30 MB`) built from the public [MagicBrush](https://osu-nlp-group.github.io/MagicBrush/) training split as a standalone Hugging Face dataset with Dataset Viewer ([`ming0531/ForceEdit-MagicBrush-80`](https://huggingface.co/datasets/ming0531/ForceEdit-MagicBrush-80), also mirrored under [`ming0531/ForceEdit/training_data`](https://huggingface.co/ming0531/ForceEdit/tree/main/training_data)). You can train DSF LoRAs directly on **MagicBrush-80** (or extend it with your own source images and multi-turn instructions following [`examples/example_chain.json`](examples/example_chain.json)); the remaining 160 internal portrait/garment chains are not released.
+DSF trains on-policy using only source images and sequential instructions (plus compound prompts—no paired edit target images). We provide a ready-to-train **open-domain 80-chain bundle** (`400 turns`, `30 MB`) built from the public [MagicBrush](https://osu-nlp-group.github.io/MagicBrush/) training split as a standalone Hugging Face dataset with Dataset Viewer ([`ming0531/ForceEdit-MagicBrush-80`](https://huggingface.co/datasets/ming0531/ForceEdit-MagicBrush-80), also mirrored under [`ming0531/ForceEdit/training_data`](https://huggingface.co/ming0531/ForceEdit/tree/main/training_data)). You can train DSF LoRAs directly on **MagicBrush-80** (or extend it with your own source images and multi-turn instructions following [`examples/example_chain.json`](examples/example_chain.json)); the remaining 160 internal portrait/garment chains are not released.
 
 ```bash
 # 0) Download and unpack the open-domain MagicBrush-80 training bundle (30 MB)

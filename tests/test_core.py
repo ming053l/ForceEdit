@@ -384,7 +384,7 @@ def test_cli_chain_json_and_diffusers_compat():
 
 
 def test_blended_flow_ode_and_dual_ref_guarded_mask():
-    # 1) Eq. (5) Blended-Flow ODE anchoring: pulls unedited tokens onto anchor geodesic & mixes v_anchor,
+    # 1) Eq. (6) Blended-Flow ODE anchoring: pulls unedited tokens onto anchor geodesic & mixes v_anchor,
     #    leaves edited tokens untouched, and disables both on global edits.
     sigmas = torch.tensor([1.0, 0.72, 0.41, 0.16, 0.0], dtype=torch.float32)
     z_anc = torch.zeros(1, 4, 3)
@@ -424,7 +424,7 @@ def test_blended_flow_ode_and_dual_ref_guarded_mask():
     # Global edit disables Blended-Flow completely -> bit-exact match to base Euler
     assert torch.allclose(x_glob, x_base, atol=1e-6)
 
-    # 2) Eq. (6) Dual-reference guarded mask min(d_prev, d_anchor) rejects reversions/oscillations toward anchor
+    # 2) Eq. (7) Dual-reference guarded mask min(d_prev, d_anchor) rejects reversions/oscillations toward anchor
     arr_anc = np.full((64, 64, 3), 120, dtype=np.uint8)
     arr_prev = arr_anc.copy()
     arr_prev[16:40, 16:40] = [240, 40, 40]  # temporary jitter/perturbation in prev only

@@ -36,7 +36,7 @@ def integrate_rectified_flow(
         solver: `"euler"` (1st-order) or `"ab2"` (2nd-order variable-step Adams-Bashforth, 0 extra NFE).
         early_stop_tol: If `> 0`, terminate early once `rms(x0_hat^(k) - x0_hat^(k-1)) / rms(x0_hat^(k)) < tol`.
         min_steps: Minimum number of NFEs before early stopping may trigger (at least 2).
-        z_anchor: Optional clean progressive anchor tensor matching `x0` for Eq. (5) Blended-Flow Anchoring.
+        z_anchor: Optional clean progressive anchor tensor matching `x0` for Eq. (6) Blended-Flow Anchoring.
         beta_flow: Velocity-anchoring weight in `[0, 1]` on unedited tokens at the final step (`0.50` default in PAB).
         live_mask_fn: Optional callback `(x0_hat) -> (alpha_live, is_global)` invoked at step `num_steps - 2`.
 
