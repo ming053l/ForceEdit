@@ -129,9 +129,15 @@ def _dist_to_mask_np(
         min_px = max(16, int(height * width * min_area_frac))
         clean = _filter_cc_lut(raw, min_px)
         if clean.any():
-            kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (dilate_px, dilate_px))
-            dilated = cv2.dilate(clean, kernel).astype(np.float32)
-            soft_px = cv2.GaussianBlur(dilated, (feather_px | 1, feather_px | 1), 0)
+            if dilate_px >= 2:
+                kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (dilate_px, dilate_px))
+                dilated = cv2.dilate(clean, kernel).astype(np.float32)
+            else:
+                dilated = clean.astype(np.float32)
+            if feather_px > 1:
+                soft_px = cv2.GaussianBlur(dilated, (feather_px | 1, feather_px | 1), 0)
+            else:
+                soft_px = dilated
         else:
             dilated = np.zeros((height, width), dtype=np.float32)
             soft_px = dilated
@@ -378,10 +384,13 @@ def compute_lab_pab_tensor(
         clean = raw * (support >= min(min_px, max(4, (k_open * k_open) // 2))).float()
 
         # Bit-exact separable 1D max-pool dilation: 2*k_dil ops instead of k_dil^2 (12.5x fewer ops at k=25)
-        rad = max(1, int(dilate_px) // 2)
-        k_dil = 2 * rad + 1
-        dil_h = F.max_pool2d(F.pad(clean, (rad, rad, 0, 0), mode="replicate"), kernel_size=(1, k_dil), stride=1)
-        dilated = F.max_pool2d(F.pad(dil_h, (0, 0, rad, rad), mode="replicate"), kernel_size=(k_dil, 1), stride=1)
+        if int(dilate_px) >= 2:
+            rad = int(dilate_px) // 2
+            k_dil = 2 * rad + 1
+            dil_h = F.max_pool2d(F.pad(clean, (rad, rad, 0, 0), mode="replicate"), kernel_size=(1, k_dil), stride=1)
+            dilated = F.max_pool2d(F.pad(dil_h, (0, 0, rad, rad), mode="replicate"), kernel_size=(k_dil, 1), stride=1)
+        else:
+            dilated = clean
         if feather_px > 1:
             kfh, kfv = _gaussian_1d_kernel(feather_px, 0.0, device)
             soft_px = _separable_blur_2d(dilated, kfh, kfv)
@@ -806,6 +815,8 @@ class ProgressiveAnchor:
         if cur_tensor is not None and self._prev_lab_tensor is not None and external_edit_mask is None:
             cur_lab_t = rgb_tensor_to_lab(cur_tensor, value_range="-1_1")
             anc_lab_t = self._anc_lab_tensor if self.cfg.dual_ref_mask else None
+            c_dil = self.cfg.dilate_px if self.cfg.commit_dilate_px is None else self.cfg.commit_dilate_px
+            c_fea = self.cfg.feather_px if self.cfg.commit_feather_px is None else self.cfg.commit_feather_px
             alpha_lat, reset_t = compute_lab_pab_tensor(
                 prev_lab=self._prev_lab_tensor,
                 cur_lab=cur_lab_t,
@@ -813,8 +824,8 @@ class ProgressiveAnchor:
                 w_lat=self.w_lat,
                 de_thresh=self.cfg.de_thresh,
                 min_area_frac=self.cfg.min_area_frac,
-                dilate_px=self.cfg.dilate_px,
-                feather_px=self.cfg.feather_px,
+                dilate_px=c_dil,
+                feather_px=c_fea,
                 raw_de_thresh=self.cfg.global_raw_de_thresh,
                 area_thresh=self.cfg.global_area_thresh,
                 med_de_thresh=self.cfg.global_med_de_thresh,
@@ -862,6 +873,8 @@ class ProgressiveAnchor:
             return self._apply_commit(turn_num, z_cur, ones, is_reset=True)
 
         diff_anc = (cur_lab - self._anc_lab_np) if self.cfg.dual_ref_mask else None
+        c_dil = self.cfg.dilate_px if self.cfg.commit_dilate_px is None else self.cfg.commit_dilate_px
+        c_fea = self.cfg.feather_px if self.cfg.commit_feather_px is None else self.cfg.commit_feather_px
         _, soft_px, turn_lat_2d = _lab_diff_to_mask_np(
             diff_lab,
             height=self.height,
@@ -870,8 +883,8 @@ class ProgressiveAnchor:
             w_lat=self.w_lat,
             de_thresh=self.cfg.de_thresh,
             min_area_frac=self.cfg.min_area_frac,
-            dilate_px=self.cfg.dilate_px,
-            feather_px=self.cfg.feather_px,
+            dilate_px=c_dil,
+            feather_px=c_fea,
             soft_mask=self.cfg.soft_mask,
             soft_temp=self.cfg.soft_temp,
             med=med_vec,

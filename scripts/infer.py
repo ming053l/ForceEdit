@@ -49,10 +49,18 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--lora-path", default=None, help="Local path or HF repo ID (e.g., ming0531/ForceEdit) for DSF LoRA.")
     ap.add_argument("--lora-subfolder", default=None, help="Optional HF subfolder (e.g., flux2_klein_9b).")
     ap.add_argument("--lora-scale", type=float, default=0.75)
+    ap.add_argument(
+        "--pab-preset",
+        choices=["paper", "tight", "fast"],
+        default="paper",
+        help="PAB hyperparameter preset: 'paper' (dilate=24, beta=0.50), 'tight' (v1.1 dilate=10, beta=1.0), 'fast' (latent detector, beta=1.0).",
+    )
     ap.add_argument("--lambda-anchor", type=float, default=0.90)
-    ap.add_argument("--beta-flow", type=float, default=0.50, help="Eq. (6) Blended-Flow ODE anchoring weight (0 to disable).")
+    ap.add_argument("--beta-flow", type=float, default=None, help="Eq. (6) Blended-Flow ODE anchoring weight (overrides preset).")
+    ap.add_argument("--dilate-px", type=int, default=None, help="Mask dilation diameter in px (overrides preset).")
+    ap.add_argument("--feather-px", type=int, default=None, help="Mask Gaussian feather width in px (overrides preset).")
     ap.add_argument("--no-dual-ref", action="store_true", help="Disable Eq. (7) dual-reference min(d_prev, d_anchor) mask guard.")
-    ap.add_argument("--detector", choices=["lab", "latent"], default="lab")
+    ap.add_argument("--detector", choices=["lab", "latent"], default=None, help="Mask detector (overrides preset).")
     ap.add_argument(
         "--passing",
         choices=["pixel", "latent"],
@@ -126,15 +134,25 @@ def main() -> None:
         load_forceedit_lora(pipe, args.lora_path, scale=args.lora_scale, fuse=True, subfolder=resolved_sub)
 
     use_pab = args.mode in ("forceedit", "pab_only")
-    pab_cfg = PABConfig(
+    preset_fn = {"paper": PABConfig.paper, "tight": PABConfig.tight, "fast": PABConfig.fast}[args.pab_preset]
+    pab_overrides = dict(
         lambda_anchor=args.lambda_anchor if use_pab else 0.0,
-        beta_flow=args.beta_flow if use_pab else 0.0,
         dual_ref_mask=not args.no_dual_ref,
-        detector=args.detector,
         passing=passing,
         adaptive_lambda=args.adaptive_lambda if use_pab else False,
         soft_mask=args.soft_mask,
     )
+    if not use_pab:
+        pab_overrides["beta_flow"] = 0.0
+    elif args.beta_flow is not None:
+        pab_overrides["beta_flow"] = args.beta_flow
+    if args.detector is not None:
+        pab_overrides["detector"] = args.detector
+    if args.dilate_px is not None:
+        pab_overrides["dilate_px"] = args.dilate_px
+    if args.feather_px is not None:
+        pab_overrides["feather_px"] = args.feather_px
+    pab_cfg = preset_fn(**pab_overrides)
     source_pil = Image.open(args.image).convert("RGB")
 
     if args.revelio:

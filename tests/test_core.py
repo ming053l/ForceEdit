@@ -464,6 +464,54 @@ def test_blended_flow_ode_and_dual_ref_guarded_mask():
     assert torch.equal(anc_obj.z_anchor, z_before)
 
 
+def test_pab_v11_presets_tight_commit_and_exact_geodesic_landing():
+    # Preset sanity checks
+    cfg_p = PABConfig.paper()
+    cfg_t = PABConfig.tight()
+    cfg_f = PABConfig.fast()
+    assert cfg_p.dilate_px == 24 and cfg_p.feather_px == 21 and cfg_p.beta_flow == 0.50
+    assert cfg_t.dilate_px == 10 and cfg_t.feather_px == 9 and cfg_t.beta_flow == 1.0
+    assert cfg_f.detector == "latent" and cfg_f.beta_flow == 1.0
+
+    # Zero-dilation commit (commit_dilate_px=0, commit_feather_px=0) works safely on both PIL and GPU-tensor paths
+    im0 = Image.fromarray(np.full((64, 64, 3), 120, dtype=np.uint8))
+    arr1 = np.full((64, 64, 3), 120, dtype=np.uint8)
+    arr1[16:32, 16:32] = [240, 40, 40]
+    im1 = Image.fromarray(arr1)
+    cfg_z = PABConfig.tight(commit_dilate_px=0, commit_feather_px=0)
+    anc_np = ProgressiveAnchor(torch.zeros(1, 16, 8), 64, 64, 4, 4, config=cfg_z)
+    assert not anc_np.commit_turn(1, torch.zeros(1, 16, 8), torch.ones(1, 16, 8), prev_pil=im0, cur_pil=im1)
+    assert 0.0 < anc_np.z_anchor.mean().item() < 0.25
+
+    t0 = torch.full((1, 3, 64, 64), (120.0 / 127.5) - 1.0)
+    t1 = t0.clone()
+    t1[:, 0, 16:32, 16:32] = (240.0 / 127.5) - 1.0
+    t1[:, 1:, 16:32, 16:32] = (40.0 / 127.5) - 1.0
+    anc_t = ProgressiveAnchor(torch.zeros(1, 16, 8), 64, 64, 4, 4, config=cfg_z, init_tensor=t0)
+    assert not anc_t.commit_turn(1, torch.zeros(1, 16, 8), torch.ones(1, 16, 8), cur_tensor=t1)
+    assert 0.0 < anc_t.z_anchor.mean().item() < 0.25
+
+    # Exact geodesic landing at beta_flow=1.0: unedited tokens land exactly on z_anchor (<1e-5)
+    sigmas = torch.tensor([1.0, 0.75, 0.50, 0.25, 0.0], dtype=torch.float32)
+    torch.manual_seed(9)
+    eps0 = torch.randn(1, 16, 8)
+    z_anc = torch.randn(1, 16, 8)
+    drift = torch.full((1, 16, 8), 0.8)
+    mask = torch.zeros(1, 16, 1)
+    mask[:, :4, :] = 1.0  # first 4 tokens edited, remaining 12 unedited
+
+    def v_drifted(_x, _s):
+        return (eps0 - z_anc) + drift
+
+    x_out, _ = integrate_rectified_flow(
+        v_drifted, eps0, sigmas, solver="euler", z_anchor=z_anc, beta_flow=1.0, live_mask_fn=lambda _x0: (mask, False)
+    )
+    unedited_err = (x_out[:, 4:, :] - z_anc[:, 4:, :]).abs().max().item()
+    edited_err = (x_out[:, :4, :] - (z_anc[:, :4, :] - drift[:, :4, :])).abs().max().item()
+    assert unedited_err < 1e-5, f"Expected exact geodesic landing on unedited tokens, got {unedited_err}"
+    assert edited_err < 1e-5, f"Edited tokens should stay untouched by anchoring, got {edited_err}"
+
+
 if __name__ == "__main__":
     test_debias_recovers_exact_uniform_bias_latent()
     test_debias_recovers_uniform_rgb_bias_vae_free()
@@ -480,4 +528,5 @@ if __name__ == "__main__":
     test_cli_chain_json_and_diffusers_compat()
     test_dual_encoder_anchor_and_metrics()
     test_blended_flow_ode_and_dual_ref_guarded_mask()
+    test_pab_v11_presets_tight_commit_and_exact_geodesic_landing()
     print("ALL CORE TESTS PASSED!")

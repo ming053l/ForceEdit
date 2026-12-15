@@ -35,6 +35,7 @@
 Verified across **11 open-weight image editors** (4 architecture families), orthogonal **Revelio** sparse acceleration (`4.44×` DiT speed-up), and **zero-shot 3D video editing** (`Wan2.2-5B`, `LTX-2.5 22B`).
 
 ### News
+- **2026-12 (v1.1)** Added **`PABConfig.tight()`** (`--pab-preset tight`: matched tight mask `dilate=10, feather=9` + exact geodesic landing `β=1.0`, cutting long-horizon boundary widening with zero small-object side effects) and **`PABConfig.fast()`** (`~1.02×` vanilla latency).
 - **2026-12** Added **Blended-Flow ODE anchoring** (`Eq. 6`) & 2D **dual-reference guarded mask** (`Eq. 7`) to `ForceEditSession`, and fixed several minor CLI and `diffusers` compatibility bugs.
 - **2026-12** Community **ComfyUI nodes** ([`drphero/ComfyUI-ForceEdit`](https://github.com/drphero/ComfyUI-ForceEdit)) and **ComfyUI LoRAs** ([`theunlikely/ForceEdit-ComfyUI`](https://huggingface.co/theunlikely/ForceEdit-ComfyUI)) for 10 backbones are live—thank you [@theunlikely](https://huggingface.co/theunlikely)!
 - **2026-12** Released **[arXiv:2612.16323](https://arxiv.org/abs/2612.16323)**, **[Live ZeroGPU Space](https://huggingface.co/spaces/ming0531/ForceEdit)**, **[16-item HF Collection](https://huggingface.co/collections/ming0531/forceedit-6b1a75d1be8386b11617dc6f)** (11 standalone LoRA repos + 3D Video PAB + `MagicBrush-80`), and 3-way **Revelio** compatibility.
@@ -64,13 +65,7 @@ session = ForceEditSession(
     pipe=pipe,
     source_pil=Image.open("source.png").convert("RGB"),
     width=512, height=512,
-    pab_config=PABConfig(
-        lambda_anchor=0.90,
-        beta_flow=0.50,      # Eq. (6) Blended-Flow ODE anchoring
-        dual_ref_mask=True,  # Eq. (7) dual-ref guarded mask min(d_prev, d_anchor)
-        detector="lab",      # "lab" or "latent" (zero extra VAE decodes)
-        passing="pixel",     # "pixel" (default) or "latent" (closed latent-only)
-    ),
+    pab_config=PABConfig.tight(passing="pixel"),  # v1.1 recommended (or PABConfig.paper() for exact paper defaults)
 )
 frames = session.run_chain([
     "Add a red umbrella leaning against the wooden bench.",
@@ -82,9 +77,9 @@ frames = session.run_chain([
 ### CLI & ComfyUI
 
 ```bash
-# Full ForceEdit (pixel re-encoding, default)
+# Full ForceEdit (pixel re-encoding; add --pab-preset tight for v1.1 tighter anchoring)
 python scripts/infer.py --image source.png --backbone 9b --mode forceedit \
-  --lora-path ming0531/ForceEdit --passing pixel --chain-json examples/example_chain.json
+  --lora-path ming0531/ForceEdit --passing pixel --pab-preset tight --chain-json examples/example_chain.json
 
 # Closed latent-only (ForceEdit*) or Revelio sparse acceleration (add --revelio)
 python scripts/infer.py --image source.png --backbone 9b --mode forceedit \

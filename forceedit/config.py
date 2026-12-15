@@ -25,6 +25,8 @@ class PABConfig:
     min_area_frac: float = 0.0002
     dilate_px: int = 24
     feather_px: int = 21
+    commit_dilate_px: Optional[int] = None  # Anchor commit dilation (defaults to dilate_px when None)
+    commit_feather_px: Optional[int] = None  # Anchor commit feather (defaults to feather_px when None)
     tau_lat: float = 0.45
     edge_weight: float = 0.65
     global_raw_de_thresh: float = 12.0
@@ -67,6 +69,34 @@ class PABConfig:
             raise ValueError(
                 f"Expected 0 <= lambda_min <= lambda_max <= 1, got ({self.lambda_min}, {self.lambda_max})."
             )
+        if self.dilate_px < 0 or self.feather_px < 0:
+            raise ValueError(f"dilate_px and feather_px must be >= 0, got ({self.dilate_px}, {self.feather_px}).")
+        if self.commit_dilate_px is not None and self.commit_dilate_px < 0:
+            raise ValueError(f"commit_dilate_px must be >= 0, got {self.commit_dilate_px}.")
+        if self.commit_feather_px is not None and self.commit_feather_px < 0:
+            raise ValueError(f"commit_feather_px must be >= 0, got {self.commit_feather_px}.")
+
+    @classmethod
+    def paper(cls, **overrides) -> "PABConfig":
+        """Exact paper-reproduction preset (`dilate_px=24, feather_px=21, beta_flow=0.50`)."""
+        return cls(**overrides)
+
+    @classmethod
+    def tight(cls, **overrides) -> "PABConfig":
+        """v1.1 recommended preset: matched tight mask (`dilate=10, feather=9`) + exact geodesic landing (`beta_flow=1.0`).
+
+        Reduces long-horizon mask widening while preserving small/thin natural edits and No-Op stability.
+        """
+        params = dict(dilate_px=10, feather_px=9, beta_flow=1.0, dual_ref_mask=True)
+        params.update(overrides)
+        return cls(**params)
+
+    @classmethod
+    def fast(cls, **overrides) -> "PABConfig":
+        """Zero-extra-VAE-decode latent detector preset (~1.02x vanilla latency) with exact geodesic landing."""
+        params = dict(detector="latent", beta_flow=1.0, dual_ref_mask=True)
+        params.update(overrides)
+        return cls(**params)
 
 
 @dataclass
