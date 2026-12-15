@@ -512,6 +512,116 @@ def test_pab_v11_presets_tight_commit_and_exact_geodesic_landing():
     assert edited_err < 1e-5, f"Edited tokens should stay untouched by anchoring, got {edited_err}"
 
 
+def test_early_stopping_preserves_blended_flow_ode_anchoring():
+    # Constant-velocity linear trajectory converges x0_hat at step k=1 (min_steps=2) and k=2 (min_steps=3)
+    sigmas = torch.tensor([1.0, 0.75, 0.50, 0.25, 0.0], dtype=torch.float32)
+    torch.manual_seed(17)
+    eps0 = torch.randn(1, 8, 4)
+    z_anc = torch.zeros(1, 8, 4)
+    target = torch.full((1, 8, 4), 2.0)  # drifted target everywhere
+    mask = torch.zeros(1, 8, 1)
+    mask[:, :3, :] = 1.0  # tokens 0..2 edited, tokens 3..7 unedited
+
+    def vel_const(_x, _s):
+        return eps0 - target
+
+    # Case A: Early stop fires BEFORE k == num_steps - 2 (at step 2 / k=1)
+    calls = {"n": 0}
+
+    def mask_fn_local(_x0h):
+        calls["n"] += 1
+        return mask, False
+
+    x_b1, steps_b1 = integrate_rectified_flow(
+        vel_const, eps0, sigmas, solver="euler", early_stop_tol=1e-2, min_steps=2,
+        z_anchor=z_anc, beta_flow=1.0, live_mask_fn=mask_fn_local,
+    )
+    assert steps_b1 == 2 and calls["n"] == 1
+    assert torch.allclose(x_b1[:, :3], target[:, :3], atol=1e-5)
+    assert torch.allclose(x_b1[:, 3:], z_anc[:, 3:], atol=1e-5)
+
+    # Partial beta_flow=0.50 lands at exact 0.5 * target + 0.5 * z_anc on unedited tokens
+    x_b05, steps_b05 = integrate_rectified_flow(
+        vel_const, eps0, sigmas, solver="euler", early_stop_tol=1e-2, min_steps=2,
+        z_anchor=z_anc, beta_flow=0.50, live_mask_fn=lambda _x0h: (mask, False),
+    )
+    assert steps_b05 == 2
+    assert torch.allclose(x_b05[:, :3], target[:, :3], atol=1e-5)
+    assert torch.allclose(x_b05[:, 3:], 0.5 * target[:, 3:] + 0.5 * z_anc[:, 3:], atol=1e-5)
+
+    # Global edit disables anchoring cleanly on early exit
+    x_glob, steps_glob = integrate_rectified_flow(
+        vel_const, eps0, sigmas, solver="euler", early_stop_tol=1e-2, min_steps=2,
+        z_anchor=z_anc, beta_flow=1.0, live_mask_fn=lambda _x0h: (mask, True),
+    )
+    assert steps_glob == 2 and torch.allclose(x_glob, target, atol=1e-5)
+
+    # Case B: Early stop fires AT k == num_steps - 2 (step 3 / k=2) -> live_mask_fn called ONCE, anchoring applied
+    calls_k2 = {"n": 0}
+
+    def mask_fn_k2(_x0h):
+        calls_k2["n"] += 1
+        return mask, False
+
+    x_k2, steps_k2 = integrate_rectified_flow(
+        vel_const, eps0, sigmas, solver="euler", early_stop_tol=1e-2, min_steps=3,
+        z_anchor=z_anc, beta_flow=1.0, live_mask_fn=mask_fn_k2,
+    )
+    assert steps_k2 == 3 and calls_k2["n"] == 1
+    assert torch.allclose(x_k2[:, :3], target[:, :3], atol=1e-5)
+    assert torch.allclose(x_k2[:, 3:], z_anc[:, 3:], atol=1e-5)
+
+
+def test_revelio_beta_flow_parameter_compatibility():
+    from forceedit.revelio_compat import ForceEditRevelioKontextSession, ForceEditRevelioSession
+    from forceedit.video_pab import ForceEditRevelioVideoSession
+
+    z_anc = torch.zeros(1, 8, 4, dtype=torch.float32)
+    z_raw = torch.full((1, 8, 4), 4.0, dtype=torch.float32)
+    k_act = torch.tensor([4, 4, 0, 0, 0, 0, 0, 0], dtype=torch.uint8)
+    k_zero = torch.zeros(8, dtype=torch.uint8)
+
+    # 2D sparse anchor respects beta_flow = 0.0, 0.5, 1.0 on both active and zero-edit masks
+    out_0 = compose_sparse_anchor(z_anc, z_raw, k_act, beta_flow=0.0)
+    out_05 = compose_sparse_anchor(z_anc, z_raw, k_act, beta_flow=0.5)
+    out_1 = compose_sparse_anchor(z_anc, z_raw, k_act, beta_flow=1.0)
+    assert torch.allclose(out_0, z_raw)
+    assert torch.allclose(out_05[:, :2], z_raw[:, :2]) and torch.allclose(out_05[:, 2:], torch.full((1, 6, 4), 2.0))
+    assert torch.allclose(out_1[:, :2], z_raw[:, :2]) and torch.allclose(out_1[:, 2:], z_anc[:, 2:])
+    assert torch.allclose(compose_sparse_anchor(z_anc, z_raw, k_zero, beta_flow=0.25), torch.full((1, 8, 4), 3.0))
+
+    # 3D sparse anchor respects beta_flow on both (N, C) and (1, N, C) layouts
+    for z_a3, z_r3 in ((z_anc[0], z_raw[0]), (z_anc, z_raw)):
+        m3 = np.array([True, True, False, False, False, False, False, False])
+        o3_0 = compose_sparse_3d_anchor(z_a3, z_r3, m3, beta_flow=0.0)
+        o3_05 = compose_sparse_3d_anchor(z_a3, z_r3, m3, beta_flow=0.5)
+        o3_1 = compose_sparse_3d_anchor(z_a3, z_r3, m3, beta_flow=1.0)
+        assert torch.allclose(o3_0, z_r3)
+        if z_r3.ndim == 2:
+            assert torch.allclose(o3_05[:2], z_r3[:2]) and torch.allclose(o3_05[2:], torch.full((6, 4), 2.0))
+            assert torch.allclose(o3_1[2:], z_a3[2:])
+        else:
+            assert torch.allclose(o3_05[:, :2], z_r3[:, :2]) and torch.allclose(o3_05[:, 2:], torch.full((1, 6, 4), 2.0))
+            assert torch.allclose(o3_1[:, 2:], z_a3[:, 2:])
+
+    # Invalid beta_flow raises ValueError
+    for fn in (compose_sparse_anchor, compose_sparse_3d_anchor):
+        for bad in (-0.1, 1.5):
+            try:
+                fn(z_anc, z_raw, k_act, beta_flow=bad)
+                assert False, f"Expected ValueError for beta_flow={bad}"
+            except ValueError:
+                pass
+
+    # All three Revelio session classes treat beta_flow > 0 as PAB-enabled even when lambda_anchor == 0
+    for cls in (ForceEditRevelioSession, ForceEditRevelioKontextSession, ForceEditRevelioVideoSession):
+        inst = cls.__new__(cls)
+        inst.cfg = PABConfig(lambda_anchor=0.0, beta_flow=0.50)
+        assert inst._pab_enabled() is True
+        inst.cfg = PABConfig(lambda_anchor=0.0, beta_flow=0.0)
+        assert inst._pab_enabled() is False
+
+
 if __name__ == "__main__":
     test_debias_recovers_exact_uniform_bias_latent()
     test_debias_recovers_uniform_rgb_bias_vae_free()
@@ -529,4 +639,6 @@ if __name__ == "__main__":
     test_dual_encoder_anchor_and_metrics()
     test_blended_flow_ode_and_dual_ref_guarded_mask()
     test_pab_v11_presets_tight_commit_and_exact_geodesic_landing()
+    test_early_stopping_preserves_blended_flow_ode_anchoring()
+    test_revelio_beta_flow_parameter_compatibility()
     print("ALL CORE TESTS PASSED!")

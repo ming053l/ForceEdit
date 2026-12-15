@@ -143,25 +143,41 @@ def compose_sparse_3d_anchor(
     z_anchor: torch.Tensor,
     z_raw: torch.Tensor,
     active_mask: torch.Tensor | np.ndarray,
+    beta_flow: float = 1.0,
 ) -> torch.Tensor:
-    """Copy untouched 3D video tokens from clean `z_anchor` and active tokens from `z_raw`.
+    """Anchor untouched 3D video tokens toward clean `z_anchor` and keep active tokens from `z_raw`.
 
     Supports both `(N, C)` (LTX-2.5 / Revelio Video layout) and `(1, N, C)` packed layouts.
+    `beta_flow` in `[0, 1]` scales untouched-token pull (`0.0`: keep `z_raw`, `1.0`: exact `z_anchor`).
     """
+    beta = float(beta_flow)
+    if not 0.0 <= beta <= 1.0:
+        raise ValueError(f"beta_flow must be in [0, 1], got {beta_flow}.")
     batched = z_raw.ndim == 3
     n_tok = z_raw.shape[1] if batched else z_raw.shape[0]
     mask = torch.as_tensor(active_mask, device=z_raw.device).reshape(-1) > 0
     if mask.numel() != n_tok:
         raise ValueError(f"active_mask length ({mask.numel()}) does not match 3D token count ({n_tok}).")
 
+    if beta <= 0.0:
+        return z_raw.clone()
     anc = z_anchor.to(device=z_raw.device, dtype=z_raw.dtype)
     anc = anc.reshape(1, n_tok, -1) if batched else anc.reshape(n_tok, -1)
-    z_out = anc.clone()
-    if mask.any():
+    if beta >= 1.0:
+        z_out = anc.clone()
+        if mask.any():
+            if batched:
+                z_out[:, mask] = z_raw[:, mask]
+            else:
+                z_out[mask] = z_raw[mask]
+        return z_out
+    z_out = z_raw.clone()
+    inactive = ~mask
+    if inactive.any():
         if batched:
-            z_out[:, mask] = z_raw[:, mask]
+            z_out[:, inactive] = torch.lerp(z_raw[:, inactive].float(), anc[:, inactive].float(), beta).to(z_raw.dtype)
         else:
-            z_out[mask] = z_raw[mask]
+            z_out[inactive] = torch.lerp(z_raw[inactive].float(), anc[inactive].float(), beta).to(z_raw.dtype)
     return z_out
 
 
@@ -293,10 +309,14 @@ class ForceEditRevelioVideoSession:
     def passing(self) -> str:
         return self.cfg.passing
 
+    def _pab_enabled(self) -> bool:
+        return bool(self.cfg.adaptive_lambda or self.cfg.lambda_anchor > 0.0 or self.cfg.beta_flow > 0.0)
+
     @torch.no_grad()
     def step(self, prompt: str, seed: int = 42, mask: Optional[np.ndarray] = None) -> np.ndarray:
         """Execute one Revelio-accelerated 3D-PAB video editing turn. Returns `(T, H, W, 3)` uint8 frames."""
         PreparedClip = self._rev["PreparedClip"]
+        use_pab = self._pab_enabled()
         if self.turn_idx > 0 and self.cfg.passing == "pixel":
             z_prev = self.rpipe.prepare(self.cur_frames, fps=self.fps).zsrc.clone()
         else:
@@ -318,28 +338,35 @@ class ForceEditRevelioVideoSession:
         self.last_active_frac = float(mask_arr.mean())
         if mask_arr.any():
             z_raw = self.rpipe.execute_latent(p_in, prompt, int(seed), mask_arr)
-            if self.cfg.lambda_anchor > 0.0:
-                z_out = compose_sparse_3d_anchor(self.anchor.z_anchor, z_raw, mask_arr)
+            if use_pab and self.cfg.beta_flow > 0.0:
+                z_out = compose_sparse_3d_anchor(
+                    self.anchor.z_anchor, z_raw, mask_arr, beta_flow=self.cfg.beta_flow
+                )
             else:
                 z_out = z_raw
         else:
-            z_out = (
-                self.anchor.z_anchor.clone() if self.cfg.lambda_anchor > 0.0 else z_prev.clone()
-            ).to(self.device)
+            z_base = z_cond.to(self.device)
+            if use_pab and self.cfg.beta_flow > 0.0:
+                z_out = compose_sparse_3d_anchor(
+                    self.anchor.z_anchor, z_base, mask_arr, beta_flow=self.cfg.beta_flow
+                )
+            else:
+                z_out = z_base.clone()
 
         if self.device.type == "cuda":
             torch.cuda.synchronize(self.device)
         self.last_dit_sec = time.perf_counter() - t0
 
         if not mask_arr.any():
-            out_frames = self.anc_frames.copy() if self.cfg.passing == "latent" else self.rpipe.decode(self.p0, int(seed), z_out)
+            can_reuse_anc = self.cfg.passing == "latent" and (not use_pab or self.cfg.beta_flow >= 1.0)
+            out_frames = self.anc_frames.copy() if can_reuse_anc else self.rpipe.decode(self.p0, int(seed), z_out)
             self.cur_frames = out_frames
             self.cur_latents = z_out
             self.turn_idx += 1
             return out_frames
 
         out_frames = self.rpipe.decode(self.p0, int(seed), z_out)
-        if self.cfg.lambda_anchor > 0.0:
+        if use_pab:
             z_commit_src = (
                 self.rpipe.prepare(out_frames, fps=self.fps).zsrc.clone()
                 if self.cfg.passing == "pixel"

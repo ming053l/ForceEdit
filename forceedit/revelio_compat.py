@@ -57,25 +57,40 @@ def compose_sparse_anchor(
     z_anchor: torch.Tensor,
     z_raw: torch.Tensor,
     active_mask: torch.Tensor,
+    beta_flow: float = 1.0,
 ) -> torch.Tensor:
-    """Write sparse executor updates on active tokens while copying untouched tokens from `z_anchor`.
+    """Write sparse executor updates on active tokens while anchoring untouched tokens to `z_anchor`.
 
     Args:
         z_anchor: `(1, N, C)` clean progressive anchor latents.
         z_raw: `(1, N, C)` sparse executor output latents.
         active_mask: `(N,)` or `(1, N)` bool/uint8 mask where non-zero marks active edited tokens.
+        beta_flow: Untouched-token anchoring strength in `[0, 1]` (`0.0`: keep `z_raw`,
+            `1.0`: exact `z_anchor` copy, `(0, 1)`: linear blend `lerp(z_raw, z_anchor, beta_flow)`).
 
     Returns:
         `(1, N, C)` composed latent tensor matching `z_raw.device` and `z_raw.dtype`.
     """
+    beta = float(beta_flow)
+    if not 0.0 <= beta <= 1.0:
+        raise ValueError(f"beta_flow must be in [0, 1], got {beta_flow}.")
     mask = torch.as_tensor(active_mask, device=z_raw.device).reshape(-1) > 0
     if mask.numel() != z_raw.shape[1]:
         raise ValueError(
             f"active_mask length ({mask.numel()}) does not match token count ({z_raw.shape[1]})."
         )
-    z_out = z_anchor.to(device=z_raw.device, dtype=z_raw.dtype).clone()
-    if mask.any():
-        z_out[:, mask] = z_raw[:, mask]
+    if beta <= 0.0:
+        return z_raw.clone()
+    anc = z_anchor.to(device=z_raw.device, dtype=z_raw.dtype)
+    if beta >= 1.0:
+        z_out = anc.clone()
+        if mask.any():
+            z_out[:, mask] = z_raw[:, mask]
+        return z_out
+    z_out = z_raw.clone()
+    inactive = ~mask
+    if inactive.any():
+        z_out[:, inactive] = torch.lerp(z_raw[:, inactive].float(), anc[:, inactive].float(), beta).to(z_raw.dtype)
     return z_out
 
 
@@ -237,7 +252,7 @@ class ForceEditRevelioSession:
         return list(self.anchor.reset_turns)
 
     def _pab_enabled(self) -> bool:
-        return bool(self.cfg.adaptive_lambda or self.cfg.lambda_anchor > 0.0)
+        return bool(self.cfg.adaptive_lambda or self.cfg.lambda_anchor > 0.0 or self.cfg.beta_flow > 0.0)
 
     @torch.no_grad()
     def decode_current(self) -> Image.Image:
@@ -304,10 +319,18 @@ class ForceEditRevelioSession:
             eps = src.noise(int(seed))
             with self.rpipe._active("executor"):
                 z_raw = sparse_execute(RefKVSource(src), pr, eps, k_t)
-            z_out = compose_sparse_anchor(self.anchor.z_anchor, z_raw, k_t) if use_pab else z_raw
+            z_out = (
+                compose_sparse_anchor(self.anchor.z_anchor, z_raw, k_t, beta_flow=self.cfg.beta_flow)
+                if (use_pab and self.cfg.beta_flow > 0.0)
+                else z_raw
+            )
         else:
-            base_z = self.anchor.z_anchor if use_pab else p_cur.x_src
-            z_out = base_z.to(device=self.device, dtype=torch.bfloat16).clone()
+            z_src_bf16 = p_in.x_src.to(device=self.device, dtype=torch.bfloat16)
+            z_out = (
+                compose_sparse_anchor(self.anchor.z_anchor, z_src_bf16, k_t, beta_flow=self.cfg.beta_flow)
+                if (use_pab and self.cfg.beta_flow > 0.0)
+                else z_src_bf16.clone()
+            )
 
         if self.device.type == "cuda":
             torch.cuda.synchronize(self.device)
@@ -315,11 +338,17 @@ class ForceEditRevelioSession:
 
         if not has_active:
             # Zero-edit / keep turn: avoid touching the anchor or adding VAE noise
-            if self.cfg.passing == "latent" and self._anc_pil is not None:
+            can_reuse_anc_pil = (
+                self.cfg.passing == "latent"
+                and self._anc_pil is not None
+                and (not use_pab or self.cfg.beta_flow >= 1.0)
+            )
+            if can_reuse_anc_pil:
                 out_pil = self._anc_pil
             else:
                 out_pil = Image.fromarray(self.rpipe.decode(z_out, src.latent_ids))
-                self._anc_pil = out_pil
+                if not use_pab or self.cfg.beta_flow >= 1.0:
+                    self._anc_pil = out_pil
             self.cur_pil = out_pil
             self.cur_latents = z_out.float()
             self.turn_idx += 1
@@ -539,7 +568,7 @@ class ForceEditRevelioKontextSession:
         return list(self.anchor.reset_turns)
 
     def _pab_enabled(self) -> bool:
-        return bool(self.cfg.adaptive_lambda or self.cfg.lambda_anchor > 0.0)
+        return bool(self.cfg.adaptive_lambda or self.cfg.lambda_anchor > 0.0 or self.cfg.beta_flow > 0.0)
 
     @torch.no_grad()
     def step(
@@ -585,21 +614,35 @@ class ForceEditRevelioKontextSession:
             eps = self.rpipe.noise(int(seed), p_in.H, p_in.W)
             with self.rpipe._active("executor"):
                 z_raw = sparse_execute(RefreshSource(src, self.rpipe.refresh), pr, eps, k_t)
-            z_out = compose_sparse_anchor(self.anchor.z_anchor, z_raw, k_t) if use_pab else z_raw
+            z_out = (
+                compose_sparse_anchor(self.anchor.z_anchor, z_raw, k_t, beta_flow=self.cfg.beta_flow)
+                if (use_pab and self.cfg.beta_flow > 0.0)
+                else z_raw
+            )
         else:
-            base_z = self.anchor.z_anchor if use_pab else x_base
-            z_out = base_z.to(device=self.device, dtype=torch.bfloat16).clone()
+            z_src_bf16 = p_in.x_src.to(device=self.device, dtype=torch.bfloat16)
+            z_out = (
+                compose_sparse_anchor(self.anchor.z_anchor, z_src_bf16, k_t, beta_flow=self.cfg.beta_flow)
+                if (use_pab and self.cfg.beta_flow > 0.0)
+                else z_src_bf16.clone()
+            )
 
         if self.device.type == "cuda":
             torch.cuda.synchronize(self.device)
         self.last_dit_ms = (time.perf_counter() - t0) * 1000.0
 
         if not has_active:
-            if self.cfg.passing == "latent" and self._anc_pil is not None:
+            can_reuse_anc_pil = (
+                self.cfg.passing == "latent"
+                and self._anc_pil is not None
+                and (not use_pab or self.cfg.beta_flow >= 1.0)
+            )
+            if can_reuse_anc_pil:
                 out_pil = self._anc_pil
             else:
                 out_pil = Image.fromarray(self.rpipe.decode(z_out, self.height, self.width))
-                self._anc_pil = out_pil
+                if not use_pab or self.cfg.beta_flow >= 1.0:
+                    self._anc_pil = out_pil
             self.cur_pil = out_pil
             self.cur_latents = z_out.float()
             self.turn_idx += 1

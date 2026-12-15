@@ -77,7 +77,7 @@ class ForceEditSession:
         return (
             self.cfg.passing == "latent"
             and self.cfg.latent_anchor_commit
-            and (self.cfg.adaptive_lambda or self.cfg.lambda_anchor > 0.0)
+            and (self.cfg.adaptive_lambda or self.cfg.lambda_anchor > 0.0 or self.cfg.beta_flow > 0.0)
         )
 
     @property
@@ -167,11 +167,7 @@ class ForceEditSession:
             cond_ids = self.backend.pipe._prepare_image_ids(cond_grids).to(self.backend.device)
             img_ids = torch.cat([self.latent_ids, cond_ids], dim=1)
 
-        use_blended_flow = (
-            self.cfg.beta_flow > 0.0
-            and (self.cfg.adaptive_lambda or self.cfg.lambda_anchor > 0.0)
-            and int(num_inference_steps) >= 2
-        )
+        use_blended_flow = self.cfg.beta_flow > 0.0 and int(num_inference_steps) >= 2
         live_mask_fn = None
         if use_blended_flow:
             def _live_mask_fn(x0_hat: torch.Tensor) -> Tuple[Optional[torch.Tensor], bool]:

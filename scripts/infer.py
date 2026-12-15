@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import warnings
 from pathlib import Path
 from typing import List
 
@@ -156,6 +157,11 @@ def main() -> None:
     source_pil = Image.open(args.image).convert("RGB")
 
     if args.revelio:
+        if args.early_stop_tol > 0.0:
+            warnings.warn(
+                "--early-stop-tol is ignored in --revelio mode (Revelio uses a fixed sparse execution schedule).",
+                stacklevel=1,
+            )
         session = ForceEditRevelioSession(
             pipe=pipe,
             source_pil=source_pil,

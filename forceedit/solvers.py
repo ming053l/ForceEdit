@@ -66,6 +66,16 @@ def integrate_rectified_flow(
     z_anc_f = z_anchor.float() if use_blended_flow else None
     alpha_live: Optional[torch.Tensor] = None
     is_global_live = False
+    live_mask_evaluated = False
+
+    def _eval_live_mask(x0_est: torch.Tensor) -> None:
+        nonlocal alpha_live, is_global_live, live_mask_evaluated
+        if live_mask_evaluated:
+            return
+        live_mask_evaluated = True
+        alpha_live, is_global_live = live_mask_fn(x0_est)
+        if alpha_live is not None and not is_global_live:
+            alpha_live = alpha_live.to(device=x0_est.device, dtype=torch.float32).clamp(0.0, 1.0)
 
     for k in range(num_steps):
         s_cur = sigmas[k]
@@ -75,10 +85,7 @@ def integrate_rectified_flow(
         v = velocity_fn(x, s_cur).float()
 
         if use_blended_flow and k == num_steps - 2:
-            x0_hat_live = x - s_cur * v
-            alpha_live, is_global_live = live_mask_fn(x0_hat_live)
-            if alpha_live is not None and not is_global_live:
-                alpha_live = alpha_live.to(device=x.device, dtype=torch.float32).clamp(0.0, 1.0)
+            _eval_live_mask(x - s_cur * v)
 
         if (
             use_blended_flow
@@ -97,6 +104,13 @@ def integrate_rectified_flow(
                 diff_rms = torch.sqrt((x0_hat - x0_hat_prev).pow(2).mean() + 1e-12)
                 ref_rms = torch.sqrt(x0_hat.pow(2).mean() + 1e-12)
                 if float((diff_rms / (ref_rms + 1e-6)).item()) < early_stop_tol:
+                    if use_blended_flow:
+                        # Equivalent 1-step clean landing of velocity anchoring:
+                        # x - s * ((1 - w) v + w (x - z_anc)/s) = (1 - w) * x0_hat + w * z_anc
+                        _eval_live_mask(x0_hat)
+                        if alpha_live is not None and not is_global_live:
+                            w_vel = float(beta_flow) * (1.0 - alpha_live)
+                            x0_hat = torch.lerp(x0_hat, z_anc_f, w_vel)
                     return x0_hat, k + 1
             x0_hat_prev = x0_hat
 
