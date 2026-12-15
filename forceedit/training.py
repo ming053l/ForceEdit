@@ -20,10 +20,12 @@ KEEP_PROMPTS: tuple[str, ...] = (
 
 
 def seed_everything(seed: int) -> random.Random:
-    """Seed Python, NumPy, and PyTorch RNGs and return an isolated `random.Random`."""
+    """Seed Python, NumPy, and PyTorch (CPU + CUDA) RNGs and return an isolated `random.Random`."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
     return random.Random(seed)
 
 

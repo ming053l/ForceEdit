@@ -38,7 +38,7 @@ from .video_pab import (
     compute_3d_lab_dual_mask,
 )
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "DEFAULT_REVELIO_KONTEXT_WEIGHTS",

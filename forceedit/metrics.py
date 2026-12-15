@@ -16,8 +16,8 @@ def psnr(a_u8: np.ndarray, b_u8: np.ndarray, mask: Optional[np.ndarray] = None) 
     """Peak signal-to-noise ratio (dB) on uint8 RGB arrays (optionally masked)."""
     diff = (a_u8.astype(np.float32) - b_u8.astype(np.float32)) ** 2
     if mask is not None:
-        m = mask.astype(np.float32)[..., None]
-        denom = m.sum() * 3.0
+        m = np.asarray(mask, dtype=np.float32).squeeze()[..., None]
+        denom = float(m.sum()) * 3.0
         if denom < 1.0:
             return float("nan")
         mse = float((diff * m).sum() / denom)
@@ -28,12 +28,14 @@ def psnr(a_u8: np.ndarray, b_u8: np.ndarray, mask: Optional[np.ndarray] = None) 
 
 def delta_e_lab(a_u8: np.ndarray, b_u8: np.ndarray, mask: Optional[np.ndarray] = None) -> float:
     """Mean Euclidean CIE Lab color distance DeltaE (optionally masked)."""
-    de = np.sqrt(np.sum((rgb_to_lab(a_u8) - rgb_to_lab(b_u8)) ** 2, axis=-1))
+    d = rgb_to_lab(a_u8) - rgb_to_lab(b_u8)
+    de = np.sqrt(d[..., 0] * d[..., 0] + d[..., 1] * d[..., 1] + d[..., 2] * d[..., 2], dtype=np.float32)
     if mask is not None:
-        m = mask.astype(np.float32)
-        if m.sum() < 1.0:
+        m = np.asarray(mask, dtype=np.float32).squeeze()
+        denom = float(m.sum())
+        if denom < 1.0:
             return float("nan")
-        return float((de * m).sum() / m.sum())
+        return float((de * m).sum() / denom)
     return float(de.mean())
 
 
@@ -60,8 +62,8 @@ class PerceptualMetrics:
 
     @torch.no_grad()
     def dino_dist(self, a_pil: Image.Image, b_pil: Image.Image) -> float:
-        def _embed(im: Image.Image) -> torch.Tensor:
-            pv = self.dino_proc(images=im.convert("RGB"), return_tensors="pt")["pixel_values"].to(self.device)
-            return F.normalize(self.dino_model(pixel_values=pv).last_hidden_state[:, 0].float(), dim=-1)
-
-        return float(1.0 - (_embed(a_pil) * _embed(b_pil)).sum().item())
+        pv = self.dino_proc(
+            images=[a_pil.convert("RGB"), b_pil.convert("RGB")], return_tensors="pt"
+        )["pixel_values"].to(self.device)
+        feats = F.normalize(self.dino_model(pixel_values=pv).last_hidden_state[:, 0].float(), dim=-1)
+        return float(1.0 - (feats[0] * feats[1]).sum().item())

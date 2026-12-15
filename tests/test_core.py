@@ -667,6 +667,405 @@ def test_optimizations_fused_sobel_dual_encoder_and_batch_text_ids():
         assert pe.shape == (1, 8, 4) and tids.shape == (1, 8, 3)
 
 
+def test_end_to_end_mock_forceedit_session_all_modes():
+    """End-to-end ForceEditSession across pixel/latent passing, lazy decode, presets, refs, masks, and early stop."""
+    import torch.nn as nn
+    from forceedit.session import ForceEditSession
+
+    class _MockLatentDist:
+        def __init__(self, z):
+            self._z = z
+
+        def mode(self):
+            return self._z
+
+    class _MockVAE(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.p = nn.Parameter(torch.zeros(1))
+            self.bn = type("BN", (), {"running_mean": torch.zeros(16), "running_var": torch.ones(16)})()
+            self.config = type("Cfg", (), {"batch_norm_eps": 1e-5})()
+
+        @property
+        def dtype(self):
+            return torch.float32
+
+        def encode(self, x):
+            # Downsample (B, 3, H, W) -> (B, 4, H/8, W/8) -> patchified (B, 16, H/16, W/16)
+            b, _, h, w = x.shape
+            ds = torch.nn.functional.avg_pool2d(x, 8)
+            z = torch.cat([ds, ds[:, :1]], dim=1)  # (B, 4, H/8, W/8)
+            return type("Out", (), {"latent_dist": _MockLatentDist(z)})()
+
+        def decode(self, z, return_dict=False):
+            # Upsample (B, 4, H/8, W/8) -> (B, 3, H, W)
+            out = torch.nn.functional.interpolate(z[:, :3], scale_factor=8, mode="nearest").clamp(-1.0, 1.0)
+            return (out,)
+
+    class _MockTransformer(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.p = nn.Parameter(torch.zeros(1))
+
+        def forward(self, hidden_states, timestep, guidance, encoder_hidden_states, txt_ids, img_ids, return_dict=False):
+            # Constant velocity steering x toward cond + prompt-driven local shift on token 0
+            n = hidden_states.shape[1] // 2
+            x = hidden_states[:, :n]
+            cond = hidden_states[:, n : 2 * n]
+            target = cond.clone()
+            # Use prompt_embeds mean as deterministic edit amplitude
+            shift = encoder_hidden_states.mean()
+            if shift.abs().item() > 0.5:
+                target[:, :4] = target[:, :4] + shift
+            return (x - target,)
+
+    class _MockScheduler:
+        def set_timesteps(self, sigmas, mu, device):
+            s = list(sigmas) + [0.0]
+            self.sigmas = torch.tensor(s, device=device, dtype=torch.float32)
+
+    class _MockPipe:
+        def __init__(self):
+            self.vae = _MockVAE()
+            self.transformer = _MockTransformer()
+            self.text_encoder = None
+            self.scheduler = _MockScheduler()
+
+        def set_progress_bar_config(self, disable=True):
+            pass
+
+        def _patchify_latents(self, z):
+            b, c, h, w = z.shape
+            return z.view(b, c, h // 2, 2, w // 2, 2).permute(0, 1, 3, 5, 2, 4).reshape(b, c * 4, h // 2, w // 2)
+
+        def _unpatchify_latents(self, z):
+            b, c4, h, w = z.shape
+            c = c4 // 4
+            return z.view(b, c, 2, 2, h, w).permute(0, 1, 4, 2, 5, 3).reshape(b, c, h * 2, w * 2)
+
+        def _pack_latents(self, z):
+            b, c, h, w = z.shape
+            return z.flatten(2).transpose(1, 2)
+
+        def _unpack_latents_with_ids(self, x, ids, h, w):
+            b, _, c = x.shape
+            return x.transpose(1, 2).reshape(b, c, h, w)
+
+        def _prepare_latent_ids(self, z):
+            b, _, h, w = z.shape
+            return torch.zeros((b, h * w, 4), device=z.device)
+
+        def _prepare_image_ids(self, grids):
+            n = sum(g.shape[2] * g.shape[3] for g in grids)
+            return torch.zeros((1, n, 4), device=grids[0].device)
+
+        def encode_prompt(self, prompt, device):
+            val = 0.0 if "keep" in str(prompt).lower() else 1.5
+            return torch.full((1, 4, 8), val, device=device), torch.zeros((1, 4, 3), device=device)
+
+    src = Image.fromarray(np.full((64, 64, 3), 120, dtype=np.uint8))
+    ref = Image.fromarray(np.full((48, 48, 3), 200, dtype=np.uint8))
+
+    # 1) Pixel passing + PABConfig.tight() + early stopping + refs + external_edit_mask + return_original_size
+    pipe = _MockPipe()
+    sess = ForceEditSession(
+        pipe, Image.fromarray(np.full((70, 66, 3), 120, dtype=np.uint8)),
+        width=64, height=64, pab_config=PABConfig.tight(), return_original_size=True,
+    )
+    out1 = sess.step("Add red square", refs=[ref], early_stop_tol=0.05, min_steps=2)
+    assert out1 is not None and out1.size == (66, 70)
+    ext_m = np.zeros((64, 64), dtype=np.float32)
+    ext_m[:16, :16] = 1.0
+    out2 = sess.step("Keep the image as is", external_edit_mask=ext_m, decode_output=False)
+    assert out2 is None and sess.turn_idx == 2
+
+    # 2) Latent passing + PABConfig.fast() + lazy decode (zero intermediate decodes) + decode_current()
+    sess_fast = ForceEditSession(pipe, src, width=64, height=64, pab_config=PABConfig.fast(passing="latent"))
+    frames = sess_fast.run_chain(["Add blue box", "Keep as is", "Add green box"], decode_intermediate=False)
+    assert len(frames) == 2 and frames[-1].size == (64, 64)
+    assert sess_fast.decode_current().size == (64, 64)
+
+    # 3) Vanilla mode (lambda=0, beta=0) cleanly bypasses PAB without errors
+    sess_van = ForceEditSession(pipe, src, width=64, height=64, pab_config=PABConfig(lambda_anchor=0.0, beta_flow=0.0))
+    assert not sess_van._pab_enabled()
+    frames_v = sess_van.run_chain(["Edit 1", "Edit 2"])
+    assert len(frames_v) == 3
+
+
+def test_end_to_end_mock_revelio_sessions_2d_and_3d():
+    """Verify ForceEditRevelioSession, KontextSession, and VideoSession honor beta_flow end-to-end."""
+    from dataclasses import dataclass
+    from contextlib import nullcontext
+    from forceedit.revelio_compat import ForceEditRevelioKontextSession, ForceEditRevelioSession
+    from forceedit.video_pab import ForceEditRevelioVideoSession, Progressive3DAnchor
+
+    @dataclass
+    class _Prep:
+        key: str
+        cond: torch.Tensor
+        src_rgb: np.ndarray
+        H: int
+        W: int
+        x_src: torch.Tensor
+        ref_ids: torch.Tensor
+        x_half: torch.Tensor
+
+        @property
+        def h(self):
+            return self.H // 16
+
+        @property
+        def w(self):
+            return self.W // 16
+
+    class _MockSrc:
+        def __init__(self, _rpipe, p_in, _xh, _hids):
+            self.x_src = p_in.x_src
+            self.latent_ids = torch.zeros((1, p_in.x_src.shape[1], 4))
+
+        def set_ref(self, *_a):
+            pass
+
+        def noise(self, _seed):
+            return torch.zeros_like(self.x_src)
+
+    class _MockRPipe:
+        device = torch.device("cpu")
+        refresh = 1
+
+        def prepare(self, pil, latents=None):
+            arr = np.asarray(pil.convert("RGB"), dtype=np.uint8)
+            x = latents.clone() if latents is not None else torch.full((1, 16, 4), float(arr.mean()) / 255.0)
+            return _Prep("k", torch.zeros(1), arr, 64, 64, x, torch.zeros((1, 16, 4)), torch.zeros((1, 4, 4)))
+
+        def encode_text(self, prompt):
+            return prompt
+
+        def predict(self, _p, prompt, _seed):
+            arr = np.zeros(16, dtype=np.uint8)
+            if "edit" in prompt:
+                arr[:4] = 4
+            return arr
+
+        def noise(self, _seed, _h, _w):
+            return torch.zeros((1, 16, 4)), torch.zeros((1, 16, 4))
+
+        def _active(self, _name):
+            return nullcontext()
+
+        def decode(self, z, *_args):
+            # Map latent mean -> RGB uint8 so pixel roundtrip reflects latent values cleanly
+            val = int(np.clip(round(float(z.float().mean().item()) * 255.0), 0, 255))
+            return np.full((64, 64, 3), val, dtype=np.uint8)
+
+    def _mock_sparse_exec(src, _pr, _eps, k_t):
+        out = src.x_src.clone().to(torch.bfloat16)
+        out[:, k_t > 0] = 1.0
+        return out
+
+    def _build_mock_rev(cls, cfg):
+        s = cls.__new__(cls)
+        rpipe = _MockRPipe()
+        p0 = rpipe.prepare(Image.fromarray(np.full((64, 64, 3), 0, dtype=np.uint8)))
+        s._rev = {
+            "Prepared": _Prep,
+            "Source": _MockSrc,
+            "RefKVSource": lambda src: src,
+            "RefreshSource": lambda src, _r: src,
+            "half_ids": lambda r, h, w: r,
+            "mix_ref": lambda xs, ri, xh, kt, h, w: (xs, ri),
+            "sparse_execute": _mock_sparse_exec,
+        }
+        s._init_session_state(None, rpipe, p0, (64, 64), cfg, False)
+        return s
+
+    for cls in (ForceEditRevelioSession, ForceEditRevelioKontextSession):
+        # Set drifted prev latents = 0.8 while anchor = 0.0, lambda_anchor = 0.0 -> only beta_flow pulls untouched tokens
+        s0 = _build_mock_rev(cls, PABConfig(lambda_anchor=0.0, beta_flow=0.0, passing="latent", latent_anchor_commit=False))
+        s05 = _build_mock_rev(cls, PABConfig(lambda_anchor=0.0, beta_flow=0.5, passing="latent", latent_anchor_commit=False))
+        s1 = _build_mock_rev(cls, PABConfig(lambda_anchor=0.0, beta_flow=1.0, passing="latent", latent_anchor_commit=False))
+        for sess in (s0, s05, s1):
+            sess.cur_latents = torch.full((1, 16, 4), 0.8)
+            sess.turn_idx = 1
+        s0.step("edit box")
+        s05.step("edit box")
+        s1.step("edit box")
+        # Untouched tokens (4..15): beta=0 -> 0.8, beta=0.5 -> 0.4, beta=1.0 -> 0.0
+        assert abs(s0.cur_latents[:, 4:].mean().item() - 0.8) < 1e-2
+        assert abs(s05.cur_latents[:, 4:].mean().item() - 0.4) < 1e-2
+        assert abs(s1.cur_latents[:, 4:].mean().item() - 0.0) < 1e-2
+        # Active tokens (0..3) untouched by beta_flow (all == 1.0)
+        assert abs(s1.cur_latents[:, :4].mean().item() - 1.0) < 1e-2
+        # Keep turn (k == 0 everywhere) with beta=0.5 pulls drifted 0.8 -> 0.4 toward clean anchor=0.0
+        s05.anchor.z_anchor.zero_()
+        s05.cur_latents = torch.full((1, 16, 4), 0.8)
+        s05._anc_pil = Image.fromarray(np.zeros((64, 64, 3), dtype=np.uint8))
+        out_keep = s05.step("keep")
+        assert abs(s05.cur_latents.mean().item() - 0.4) < 1e-2
+        assert out_keep is not None and np.asarray(out_keep).mean() > 50  # not stale 0-valued _anc_pil!
+        assert s05.decode_current().size == (64, 64)
+
+    # Mock 3D Video Revelio session verifies beta_flow in both active and zero-mask turns
+    @dataclass
+    class _PrepClip:
+        path: str
+        src: np.ndarray
+        zsrc: torch.Tensor
+        extra: object
+
+    class _MockVideoRPipe:
+        device = torch.device("cpu")
+        thr = 0.5
+
+        def prepare(self, frames, fps=None):
+            return _PrepClip("v.mp4", frames, torch.full((8, 4), 0.8), None)
+
+        def predict_p(self, _p, prompt, _seed):
+            p = torch.zeros(8)
+            if "edit" in prompt:
+                p[:2] = 1.0
+            return p
+
+        def execute_latent(self, p_in, _pr, _seed, mask_arr):
+            out = p_in.zsrc.clone()
+            out[mask_arr.reshape(-1)] = 1.0
+            return out
+
+        def decode(self, _p0, _seed, z):
+            v = int(np.clip(round(float(z.float().mean().item()) * 255.0), 0, 255))
+            return np.full((4, 32, 32, 3), v, dtype=np.uint8)
+
+    vs = ForceEditRevelioVideoSession.__new__(ForceEditRevelioVideoSession)
+    vs._rev = {"PreparedClip": _PrepClip}
+    vs.rpipe = _MockVideoRPipe()
+    vs.cfg = PABConfig(lambda_anchor=0.0, beta_flow=0.5, passing="latent", latent_anchor_commit=False)
+    vs.device = torch.device("cpu")
+    vs.grid = (2, 2, 2)
+    vs.fps = 16.0
+    src_f = np.zeros((4, 32, 32, 3), dtype=np.uint8)
+    vs.p0 = _PrepClip("v.mp4", src_f, torch.zeros((8, 4)), None)
+    vs.cur_frames = src_f.copy()
+    vs.anc_frames = src_f.copy()
+    vs.cur_latents = torch.full((8, 4), 0.8)
+    vs.anchor = Progressive3DAnchor(torch.zeros((8, 4)), (2, 2, 2), config=vs.cfg)
+    vs.turn_idx = 1
+    vs.step("edit scene")
+    assert abs(vs.cur_latents[:2].mean().item() - 1.0) < 1e-2
+    assert abs(vs.cur_latents[2:].mean().item() - 0.4) < 1e-2
+
+
+def test_cli_presets_baselines_metrics_and_edge_cases():
+    import importlib.util
+    import sys
+    from pathlib import Path
+    from forceedit.metrics import delta_e_lab as m_de, psnr as m_psnr
+
+    # 1) CLI scripts/infer.py argument parsing across presets & overrides
+    repo_root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("forceedit_infer_cli2", repo_root / "scripts" / "infer.py")
+    infer_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(infer_mod)
+    old_argv = sys.argv
+    try:
+        sys.argv = ["infer.py", "--image", "a.png", "--prompts", "edit 1", "--pab-preset", "tight", "--passing", "pixel"]
+        args = infer_mod.parse_args()
+        assert args.pab_preset == "tight" and args.passing == "pixel" and args.beta_flow is None
+        sys.argv = ["infer.py", "--image", "a.png", "--prompts", "edit 1", "--pab-preset", "fast", "--dilate-px", "0", "--latent-only"]
+        args2 = infer_mod.parse_args()
+        assert args2.pab_preset == "fast" and args2.dilate_px == 0 and args2.latent_only is True
+        # Ensure `--help` formats cleanly without argparse % formatting errors
+        import contextlib, io
+        sys.argv = ["infer.py", "--help"]
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                infer_mod.parse_args()
+            assert False, "Expected SystemExit(0) for --help"
+        except SystemExit as exc:
+            assert exc.code == 0 and "--pab-preset" in buf.getvalue()
+    finally:
+        sys.argv = old_argv
+
+    # 2) Baselines: exact 2D Haar DWT/IDWT roundtrip on odd & even grids + emu_edit_blend
+    spec_b = importlib.util.spec_from_file_location("forceedit_baselines", repo_root / "scripts" / "baselines.py")
+    b_mod = importlib.util.module_from_spec(spec_b)
+    spec_b.loader.exec_module(b_mod)
+    for hw in ((16, 16), (15, 17)):
+        x = torch.randn(1, 4, hw[0], hw[1])
+        ll, det = b_mod._haar_dwt2d(x)
+        rec = b_mod._haar_idwt2d(ll, det, hw)
+        assert torch.allclose(rec, x, atol=1e-5)
+        wf = b_mod.freqedit_wavelet_inject(x, torch.zeros_like(x), base_alpha=0.45, levels=2)
+        assert wf.shape == x.shape
+    a_im = Image.fromarray(np.full((32, 32, 3), 100, dtype=np.uint8))
+    b_arr = np.full((32, 32, 3), 102, dtype=np.uint8)
+    b_arr[8:24, 8:24] = [240, 20, 20]
+    emu_out = np.asarray(b_mod.emu_edit_blend(a_im, Image.fromarray(b_arr)))
+    assert emu_out[0, 0, 0] == 100 and emu_out[16, 16, 0] == 240
+
+    # 3) Metrics handle (H, W) bool mask, (H, W, 1) float mask, and empty mask -> NaN
+    u0 = np.full((16, 16, 3), 100, dtype=np.uint8)
+    u1 = np.full((16, 16, 3), 120, dtype=np.uint8)
+    m_hw = np.ones((16, 16), dtype=bool)
+    m_hw1 = np.ones((16, 16, 1), dtype=np.float32)
+    m_empty = np.zeros((16, 16), dtype=bool)
+    assert abs(m_psnr(u0, u1, m_hw) - m_psnr(u0, u1, m_hw1)) < 1e-5
+    assert abs(m_de(u0, u1, m_hw) - m_de(u0, u1, m_hw1)) < 1e-5
+    assert np.isnan(m_psnr(u0, u1, m_empty)) and np.isnan(m_de(u0, u1, m_empty))
+
+    # 4) 1-step schedule edge case in integrate_rectified_flow with beta_flow=1.0
+    sig1 = torch.tensor([1.0, 0.0], dtype=torch.float32)
+    x1, st1 = integrate_rectified_flow(
+        lambda x, _s: x - 1.0, torch.zeros(1, 4, 3), sig1, z_anchor=torch.zeros(1, 4, 3), beta_flow=1.0,
+        live_mask_fn=lambda _x0: (torch.zeros(1, 4, 1), False),
+    )
+    assert st1 == 1 and torch.allclose(x1, torch.ones(1, 4, 3), atol=1e-5)
+
+
+def test_cuda_gpu_parity_when_available():
+    """Verify pure-PyTorch Lab/latent/3D/solver kernels on CUDA match CPU within <1e-4."""
+    if not torch.cuda.is_available():
+        return
+    from forceedit import compute_lab_pab_tensor
+
+    dev = torch.device("cuda")
+    torch.manual_seed(42)
+
+    # 1) Lab PAB tensor GPU vs CPU parity
+    t0_cpu = torch.full((1, 3, 64, 64), -0.1)
+    t1_cpu = t0_cpu.clone()
+    t1_cpu[:, 0, 16:32, 16:32] = 0.85
+    lab0_c, lab1_c = rgb_tensor_to_lab(t0_cpu), rgb_tensor_to_lab(t1_cpu)
+    lab0_g, lab1_g = rgb_tensor_to_lab(t0_cpu.to(dev)), rgb_tensor_to_lab(t1_cpu.to(dev))
+    assert (lab0_c - lab0_g.cpu()).abs().max().item() < 1e-4
+    a_c, r_c = compute_lab_pab_tensor(lab0_c, lab1_c, 4, 4, dilate_px=10, feather_px=9, anc_lab=lab0_c)
+    a_g, r_g = compute_lab_pab_tensor(lab0_g, lab1_g, 4, 4, dilate_px=10, feather_px=9, anc_lab=lab0_g)
+    assert bool(r_c.item()) == bool(r_g.item())
+    assert (a_c - a_g.cpu()).abs().max().item() < 1e-4
+
+    # 2) Latent fused-Sobel detector GPU vs CPU parity
+    z0_c = torch.randn(1, 64, 16)
+    z1_c = z0_c.clone()
+    z1_c[:, 18:22, :] += 3.0
+    m_c, rst_c, _ = detect_latent_edit_mask_tensor(z0_c, z1_c, 8, 8, z_anchor=z0_c)
+    m_g, rst_g, _ = detect_latent_edit_mask_tensor(z0_c.to(dev), z1_c.to(dev), 8, 8, z_anchor=z0_c.to(dev))
+    assert bool(rst_c.item()) == bool(rst_g.item())
+    assert (m_c - m_g.cpu()).abs().max().item() < 1e-4
+
+    # 3) 3D video dual mask GPU vs CPU parity
+    prev = np.full((9, 64, 64, 3), 120, dtype=np.uint8)
+    cand = prev.copy()
+    cand[2:8, 24:56, 24:56] = [240, 40, 40]
+    m3_c = compute_3d_lab_dual_mask(prev, prev, cand, (3, 4, 4), device="cpu", spatial_stride=2)
+    m3_g = compute_3d_lab_dual_mask(prev, prev, cand, (3, 4, 4), device="cuda", spatial_stride=2)
+    assert (m3_c - m3_g.cpu()).abs().max().item() < 1e-4
+
+    # 4) ProgressiveAnchor GPU single-sync commit & early-stop solver on CUDA
+    anc_g = ProgressiveAnchor(z0_c.to(dev), 64, 64, 8, 8, config=PABConfig.fast())
+    assert not anc_g.commit_turn(1, z0_c.to(dev), z1_c.to(dev))
+    assert anc_g.z_anchor.device.type == "cuda" and anc_g.last_edit_frac > 0.0
+
+
 if __name__ == "__main__":
     test_debias_recovers_exact_uniform_bias_latent()
     test_debias_recovers_uniform_rgb_bias_vae_free()
@@ -687,4 +1086,8 @@ if __name__ == "__main__":
     test_early_stopping_preserves_blended_flow_ode_anchoring()
     test_revelio_beta_flow_parameter_compatibility()
     test_optimizations_fused_sobel_dual_encoder_and_batch_text_ids()
+    test_end_to_end_mock_forceedit_session_all_modes()
+    test_end_to_end_mock_revelio_sessions_2d_and_3d()
+    test_cli_presets_baselines_metrics_and_edge_cases()
+    test_cuda_gpu_parity_when_available()
     print("ALL CORE TESTS PASSED!")

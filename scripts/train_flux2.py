@@ -53,6 +53,7 @@ def collect_rollout(
     turns = chain["turns"]
     n_turns = len(turns)
     sigmas = backend.get_sigmas(image_seq_len=z0_packed.shape[1], num_steps=num_steps)
+    img_ids = torch.cat([latent_ids, cond_ids], dim=1)
     s_exit = float(sigmas[exit_step].item())
     s_after = float(sigmas[exit_step + 1].item())
 
@@ -68,13 +69,13 @@ def collect_rollout(
         for k in range(exit_step):
             s_cur, s_nxt = sigmas[k], sigmas[k + 1]
             v = backend.predict_velocity(
-                backend.student, x.to(backend.dtype), latent_ids, s_cur.expand(1), cur_cond, cond_ids, prompt_embeds, text_ids
+                backend.student, x.to(backend.dtype), latent_ids, s_cur.expand(1), cur_cond, cond_ids, prompt_embeds, text_ids, img_ids=img_ids
             )
             x = x + (s_nxt - s_cur) * v.float()
 
         x_s = x.clone()
         v_s = backend.predict_velocity(
-            backend.student, x_s.to(backend.dtype), latent_ids, sigmas[exit_step].expand(1), cur_cond, cond_ids, prompt_embeds, text_ids
+            backend.student, x_s.to(backend.dtype), latent_ids, sigmas[exit_step].expand(1), cur_cond, cond_ids, prompt_embeds, text_ids, img_ids=img_ids
         ).float()
         cur_conds.append(cur_cond)
         x_s_list.append(x_s.to(backend.dtype))
@@ -85,7 +86,7 @@ def collect_rollout(
             for k in range(exit_step + 1, num_steps):
                 s_cur, s_nxt = sigmas[k], sigmas[k + 1]
                 v = backend.predict_velocity(
-                    backend.student, x_next.to(backend.dtype), latent_ids, s_cur.expand(1), cur_cond, cond_ids, prompt_embeds, text_ids
+                    backend.student, x_next.to(backend.dtype), latent_ids, s_cur.expand(1), cur_cond, cond_ids, prompt_embeds, text_ids, img_ids=img_ids
                 )
                 x_next = x_next + (s_nxt - s_cur) * v.float()
             nxt = x_next.to(backend.dtype)

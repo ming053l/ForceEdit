@@ -79,7 +79,7 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--lazy-decode", action="store_true", help="Skip intermediate VAE decodes in latent-only mode.")
     ap.add_argument("--revelio", action="store_true", help="Enable Revelio-compatible sparse acceleration (FLUX.2-klein-9B).")
     ap.add_argument("--revelio-weights", default=DEFAULT_REVELIO_WEIGHTS, help="HF repo ID or local dir for official Revelio weights.")
-    ap.add_argument("--revelio-merge", action="store_true", help="Use Revelio MergedLoRA (~3% faster, higher VRAM).")
+    ap.add_argument("--revelio-merge", action="store_true", help="Use Revelio MergedLoRA (~3%% faster, higher VRAM).")
     ap.add_argument("--early-stop-tol", type=float, default=0.0, help="Curvature early-stop RMS tolerance (e.g., 0.08).")
     ap.add_argument("--min-steps", type=int, default=2, help="Minimum denoising steps when --early-stop-tol > 0.")
     ap.add_argument("--adaptive-lambda", action="store_true", help="Enable spatially-varying age/confidence anchor blending.")

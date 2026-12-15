@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "forceedit"
-version = "1.0.0"
+version = "1.1.0"
 description = "ForceEdit: Scaling Multi-Turn Image Editing to 1,000 Turns by Decoupling Bias and State"
 readme = "README.md"
 license = {text = "Apache-2.0"}

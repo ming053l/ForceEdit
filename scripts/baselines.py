@@ -43,18 +43,19 @@ def run_emu_edit_chain(
 ) -> List[Image.Image]:
     img0 = pil_to_tensor(source_pil, width, height, backend.device, backend.vae.dtype)
     _, cur_packed, latent_ids, cond_ids, h_lat, w_lat = backend.encode_image(img0)
+    img_ids = torch.cat([latent_ids, cond_ids], dim=1)
     cur_pil = tensor_to_pil(img0)
     frames = [cur_pil]
     for idx, inst in enumerate(instructions):
         prompt_embeds, text_ids = backend.get_prompt_embeds(inst)
         out_packed = backend.sample_euler(
-            cur_packed, latent_ids, cond_ids, prompt_embeds, text_ids, num_steps=num_steps, seed=seed + idx * 1009
+            cur_packed, latent_ids, cond_ids, prompt_embeds, text_ids, num_steps=num_steps, seed=seed + idx * 1009, img_ids=img_ids
         )
         raw_pil = tensor_to_pil(backend.decode_packed(out_packed, latent_ids, h_lat, w_lat))
         cur_pil = emu_edit_blend(cur_pil, raw_pil, sigma=sigma, alpha=alpha)
         frames.append(cur_pil)
         if idx + 1 < len(instructions):
-            _, cur_packed, _, _, _, _ = backend.encode_image(
+            _, cur_packed = backend.encode_image_packed(
                 pil_to_tensor(cur_pil, width, height, backend.device, backend.vae.dtype)
             )
     return frames
@@ -81,6 +82,7 @@ def run_vae_lfa_chain(
 ) -> List[Image.Image]:
     img0 = pil_to_tensor(source_pil, width, height, backend.device, backend.vae.dtype)
     _, cur_packed, latent_ids, cond_ids, h_lat, w_lat = backend.encode_image(img0)
+    img_ids = torch.cat([latent_ids, cond_ids], dim=1)
     frames = [tensor_to_pil(img0)]
 
     def packed_to_z32(pk: torch.Tensor) -> torch.Tensor:
@@ -98,7 +100,7 @@ def run_vae_lfa_chain(
     for idx, inst in enumerate(instructions):
         prompt_embeds, text_ids = backend.get_prompt_embeds(inst)
         out_packed = backend.sample_euler(
-            cur_packed, latent_ids, cond_ids, prompt_embeds, text_ids, num_steps=num_steps, seed=seed + idx * 1009
+            cur_packed, latent_ids, cond_ids, prompt_embeds, text_ids, num_steps=num_steps, seed=seed + idx * 1009, img_ids=img_ids
         )
         z_cur = packed_to_z32(out_packed)
         l_cur = _lowpass_avg(z_cur, kernel=kernel)
@@ -115,7 +117,7 @@ def run_vae_lfa_chain(
         frames.append(out_pil)
         if idx + 1 < len(instructions):
             if pixel_roundtrip:
-                _, cur_packed, _, _, _, _ = backend.encode_image(
+                _, cur_packed = backend.encode_image_packed(
                     pil_to_tensor(out_pil, width, height, backend.device, backend.vae.dtype)
                 )
             else:
@@ -196,6 +198,7 @@ def run_freqedit_chain(
 ) -> List[Image.Image]:
     img0 = pil_to_tensor(source_pil, width, height, backend.device, backend.vae.dtype)
     _, cur_packed, latent_ids, cond_ids, h_lat, w_lat = backend.encode_image(img0)
+    img_ids = torch.cat([latent_ids, cond_ids], dim=1)
     frames = [tensor_to_pil(img0)]
     bsz, n_tok, ch = cur_packed.shape
     sigmas = backend.get_sigmas(image_seq_len=n_tok, num_steps=num_steps)
@@ -207,7 +210,7 @@ def run_freqedit_chain(
         for k in range(num_steps):
             s_cur, s_nxt = sigmas[k], sigmas[k + 1]
             v_pred = backend.predict_velocity(
-                backend.student, x.to(backend.dtype), latent_ids, s_cur.expand(bsz), cur_packed, cond_ids, prompt_embeds, text_ids
+                backend.student, x.to(backend.dtype), latent_ids, s_cur.expand(bsz), cur_packed, cond_ids, prompt_embeds, text_ids, img_ids=img_ids
             ).float()
             if k < inject_steps and float(s_cur.item()) > 1e-4:
                 v_ref = (x - cur_packed.float()) / s_cur
@@ -223,7 +226,7 @@ def run_freqedit_chain(
         frames.append(out_pil)
         if idx + 1 < len(instructions):
             if pixel_roundtrip:
-                _, cur_packed, _, _, _, _ = backend.encode_image(
+                _, cur_packed = backend.encode_image_packed(
                     pil_to_tensor(out_pil, width, height, backend.device, backend.vae.dtype)
                 )
             else:

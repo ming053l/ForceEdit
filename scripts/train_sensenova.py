@@ -37,16 +37,45 @@ os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 if os.environ.get("SENSENOVA_U1_SRC"):
     sys.path.insert(0, os.environ["SENSENOVA_U1_SRC"])
 
-import sensenova_u1  # noqa: F401 - registers NEO-Unify with transformers AutoModel
-from sensenova_u1.models.neo_unify.modeling_neo_chat import (
-    clear_flash_kv_cache,
-    prepare_flash_kv_cache,
-)
-from sensenova_u1.models.neo_unify.utils import SYSTEM_MESSAGE_FOR_GEN, load_image_native
-from sensenova_u1.utils import (
-    load_and_merge_lora_weight_from_safetensors,
-    load_model_and_tokenizer_for_format,
-)
+clear_flash_kv_cache = None
+prepare_flash_kv_cache = None
+SYSTEM_MESSAGE_FOR_GEN = None
+load_image_native = None
+load_and_merge_lora_weight_from_safetensors = None
+load_model_and_tokenizer_for_format = None
+
+
+def _ensure_sensenova_u1() -> None:
+    """Lazy-import optional SenseNova-U1 package so `--help` works without it installed."""
+    global clear_flash_kv_cache, prepare_flash_kv_cache, SYSTEM_MESSAGE_FOR_GEN
+    global load_image_native, load_and_merge_lora_weight_from_safetensors, load_model_and_tokenizer_for_format
+    if load_model_and_tokenizer_for_format is not None:
+        return
+    try:
+        import sensenova_u1  # noqa: F401 - registers NEO-Unify with transformers AutoModel
+        from sensenova_u1.models.neo_unify.modeling_neo_chat import (
+            clear_flash_kv_cache as _clear_kv,
+            prepare_flash_kv_cache as _prep_kv,
+        )
+        from sensenova_u1.models.neo_unify.utils import (
+            SYSTEM_MESSAGE_FOR_GEN as _sys_gen,
+            load_image_native as _load_img,
+        )
+        from sensenova_u1.utils import (
+            load_and_merge_lora_weight_from_safetensors as _load_merge_lora,
+            load_model_and_tokenizer_for_format as _load_model,
+        )
+    except ImportError as exc:
+        raise ImportError(
+            "train_sensenova.py requires the official `sensenova_u1` package. "
+            "Install it or set SENSENOVA_U1_SRC=/path/to/SenseNova-U1."
+        ) from exc
+    clear_flash_kv_cache = _clear_kv
+    prepare_flash_kv_cache = _prep_kv
+    SYSTEM_MESSAGE_FOR_GEN = _sys_gen
+    load_image_native = _load_img
+    load_and_merge_lora_weight_from_safetensors = _load_merge_lora
+    load_model_and_tokenizer_for_format = _load_model
 from forceedit.config import DSFConfig
 from forceedit.debias import compute_dmd_target, debias_teacher_prediction, sample_exit_step
 from forceedit.image_ops import pil_to_tensor, tensor_to_pil
@@ -603,6 +632,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    _ensure_sensenova_u1()
     rng = seed_everything(args.seed)
 
     out_dir = Path(args.out_dir)
