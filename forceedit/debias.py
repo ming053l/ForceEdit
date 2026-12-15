@@ -139,14 +139,16 @@ def debias_teacher_prediction(
 
     if rgb_patch_mode:
         batch_size, num_tokens, channels = x0_f.shape
-        x_rgb = x0_f.view(batch_size, num_tokens, -1, 3)
-        z_rgb = z0_f.view(batch_size, num_tokens, -1, 3)
+        if channels % 3 != 0:
+            raise ValueError(f"rgb_patch_mode=True requires channel dim divisible by 3, got {channels}.")
+        x_rgb = x0_f.reshape(batch_size, num_tokens, -1, 3)
+        z_rgb = z0_f.reshape(batch_size, num_tokens, -1, 3)
         mask_4d = bg_mask.unsqueeze(-1)
         denom = mask_4d.sum(dim=(1, 2), keepdim=True) * x_rgb.shape[2] + eps
         debiased, mu_rgb = _apply_masked_debias(
             x_rgb, z_rgb, mask_4d, reduce_dims=(1, 2), denom=denom, affine_strength=affine_strength, eps=eps
         )
-        return debiased.view(batch_size, num_tokens, channels), mu_rgb
+        return debiased.reshape(batch_size, num_tokens, channels), mu_rgb
 
     denom = bg_mask.sum(dim=1, keepdim=True) + eps
     return _apply_masked_debias(

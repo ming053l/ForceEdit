@@ -41,6 +41,7 @@ def _get_static_kernels(device: torch.device) -> Dict[str, torch.Tensor]:
         sobel_x = torch.tensor(
             [[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]], device=device, dtype=torch.float32
         ) / 8.0
+        sobel_xy = torch.stack((sobel_x, sobel_x.t()), dim=0).view(1, 2, 1, 3, 3)
         # 8-neighbor box for exact min_tokens=2 connected-component pruning
         ones_3x3 = torch.ones((1, 1, 3, 3), device=device, dtype=torch.float32)
         # 4-neighbor cross matching cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
@@ -52,7 +53,7 @@ def _get_static_kernels(device: torch.device) -> Dict[str, torch.Tensor]:
             "g07_v": g07.view(1, 1, 3, 1),
             "g00_h": g00.view(1, 1, 1, 3),
             "g00_v": g00.view(1, 1, 3, 1),
-            "sobel_x": sobel_x,
+            "sobel_xy": sobel_xy,
             "ones_3x3": ones_3x3,
             "cross_3x3": cross_3x3,
         }
@@ -427,18 +428,19 @@ def _latent_centered_score(
     w_lat: int,
     use_edge: bool,
     edge_weight: float,
-    sobel_x: torch.Tensor,
+    sobel_xy: torch.Tensor,
 ) -> torch.Tensor:
-    """Compute per-token RMS (+ optional Sobel edge energy) on median-centered `(1, N, C)` diff."""
+    """Compute per-token RMS (+ optional fused Sobel XY edge energy) on median-centered `(1, N, C)` diff."""
     ch = dz_c.shape[-1]
     d_tok = torch.sqrt(dz_c.pow(2).mean(dim=-1) + 1e-12).view(1, 1, h_lat, w_lat)
     if not use_edge:
         return d_tok
     dz_grid = dz_c.transpose(1, 2).reshape(1, ch, h_lat, w_lat)
     dz_pad = F.pad(dz_grid, (1, 1, 1, 1), mode="replicate")
-    gx = F.conv2d(dz_pad, sobel_x.view(1, 1, 3, 3).expand(ch, 1, 3, 3), groups=ch)
-    gy = F.conv2d(dz_pad, sobel_x.t().view(1, 1, 3, 3).expand(ch, 1, 3, 3), groups=ch)
-    g_tok = torch.sqrt((gx.pow(2) + gy.pow(2)).mean(dim=1, keepdim=True) + 1e-12)
+    # Single fused depthwise conv computes both gx and gy in one memory pass
+    w_xy = sobel_xy.expand(ch, 2, 1, 3, 3).reshape(2 * ch, 1, 3, 3)
+    g_xy = F.conv2d(dz_pad, w_xy, groups=ch).view(1, ch, 2, h_lat, w_lat)
+    g_tok = torch.sqrt(g_xy.pow(2).sum(dim=2).mean(dim=1, keepdim=True) + 1e-12)
     return torch.sqrt(d_tok.pow(2) + (edge_weight * g_tok).pow(2) + 1e-12)
 
 
@@ -483,11 +485,11 @@ def detect_latent_edit_mask_tensor(
     raw_changed_frac_t = (d_raw > tau_glob_lat).float().mean()
     reset_t = (raw_changed_frac_t > global_area_thresh) | (raw_rms_med_t > tau_med_lat)
 
-    score = _latent_centered_score(dz_c, h_lat, w_lat, use_edge, edge_weight, ker["sobel_x"])
+    score = _latent_centered_score(dz_c, h_lat, w_lat, use_edge, edge_weight, ker["sobel_xy"])
     if z_anchor is not None:
         dz_a = z_cur.float() - z_anchor.float()
         dz_ac = dz_a - dz_a.median(dim=1, keepdim=True).values
-        score_a = _latent_centered_score(dz_ac, h_lat, w_lat, use_edge, edge_weight, ker["sobel_x"])
+        score_a = _latent_centered_score(dz_ac, h_lat, w_lat, use_edge, edge_weight, ker["sobel_xy"])
         score = torch.minimum(score, score_a)
 
     smoothed = _separable_blur_2d(score, ker["g07_h"], ker["g07_v"])
@@ -575,7 +577,8 @@ def update_dual_encoder_anchors(
     cur_f32 = cur_u8.astype(np.float32)
 
     # Single-pass CIE Lab conversion shared by both global reset gate and local mask
-    diff_lab = rgb_to_lab(cur_u8) - rgb_to_lab(pil_to_rgb_u8(prev_pil))
+    cur_lab = rgb_to_lab(cur_u8)
+    diff_lab = cur_lab - rgb_to_lab(pil_to_rgb_u8(prev_pil))
     reset, _, _, med_vec = _check_global_reset_from_diff_np(
         diff_lab,
         raw_de_thresh=cfg.global_raw_de_thresh,
@@ -587,6 +590,13 @@ def update_dual_encoder_anchors(
 
     h, w = cur_f32.shape[:2]
     h_lat, w_lat = int(cur_lat.shape[-2]), int(cur_lat.shape[-1])
+    diff_anc = (
+        cur_lab - rgb_to_lab(anchor_rgb_f32.round().clip(0, 255).astype(np.uint8))
+        if cfg.dual_ref_mask
+        else None
+    )
+    c_dil = cfg.dilate_px if cfg.commit_dilate_px is None else cfg.commit_dilate_px
+    c_fea = cfg.feather_px if cfg.commit_feather_px is None else cfg.commit_feather_px
     dilated_px, soft_px, turn_lat_2d = _lab_diff_to_mask_np(
         diff_lab,
         height=h,
@@ -595,11 +605,12 @@ def update_dual_encoder_anchors(
         w_lat=w_lat,
         de_thresh=cfg.de_thresh,
         min_area_frac=cfg.min_area_frac,
-        dilate_px=cfg.dilate_px,
-        feather_px=cfg.feather_px,
+        dilate_px=c_dil,
+        feather_px=c_fea,
         soft_mask=cfg.soft_mask,
         soft_temp=cfg.soft_temp,
         med=med_vec,
+        diff_anc=diff_anc,
     )
     if not dilated_px.any():
         return anchor_rgb_f32, anchor_lat, False
@@ -766,14 +777,27 @@ class ProgressiveAnchor:
         recovered = conf + self.cfg.age_decay * (1.0 - conf)
         self.token_confidence = ((1.0 - alpha_lat.clamp(0.0, 1.0)) * recovered).clamp(0.0, 1.0)
 
-    def _apply_commit(self, turn_num: int, z_cur: torch.Tensor, alpha_lat: torch.Tensor, is_reset: bool) -> bool:
+    def _apply_commit(
+        self,
+        turn_num: int,
+        z_cur: torch.Tensor,
+        alpha_lat: torch.Tensor,
+        is_reset: bool,
+        edit_frac: Optional[float] = None,
+    ) -> bool:
         """Apply fused anchor update, confidence tracking, and reset logging."""
         self.z_anchor = torch.lerp(self.z_anchor.float(), z_cur.float(), alpha_lat).to(z_cur.dtype)
-        self.last_edit_frac = 1.0 if is_reset else float(alpha_lat.mean().item())
+        self.last_edit_frac = 1.0 if is_reset else (float(alpha_lat.mean().item()) if edit_frac is None else edit_frac)
         self._update_confidence(alpha_lat, is_reset)
         if is_reset:
             self.reset_turns.append(turn_num)
         return is_reset
+
+    @staticmethod
+    def _sync_reset_and_frac(reset_t: torch.Tensor, alpha_lat: torch.Tensor) -> Tuple[bool, float]:
+        """Single packed D2H transfer for `(is_reset, edit_frac)` instead of two stream syncs."""
+        rst_f, frac_f = torch.stack((reset_t.to(torch.float32), alpha_lat.mean().to(torch.float32))).tolist()
+        return bool(rst_f > 0.5), float(frac_f)
 
     def blend_conditioning(self, z_prev: torch.Tensor, turn_idx: int) -> torch.Tensor:
         """Blend previous output and progressive anchor before denoising (zero extra tokens)."""
@@ -810,7 +834,8 @@ class ProgressiveAnchor:
                 soft_temp=self.cfg.soft_temp,
                 z_anchor=self.z_anchor if self.cfg.dual_ref_mask else None,
             )
-            return self._apply_commit(turn_num, z_cur, alpha_lat, bool(reset_t.item()))
+            is_reset, edit_frac = self._sync_reset_and_frac(reset_t, alpha_lat)
+            return self._apply_commit(turn_num, z_cur, alpha_lat, is_reset, edit_frac=edit_frac)
 
         if cur_tensor is not None and self._prev_lab_tensor is not None and external_edit_mask is None:
             cur_lab_t = rgb_tensor_to_lab(cur_tensor, value_range="-1_1")
@@ -833,7 +858,7 @@ class ProgressiveAnchor:
                 soft_temp=self.cfg.soft_temp,
                 anc_lab=anc_lab_t,
             )
-            is_reset = bool(reset_t.item())
+            is_reset, edit_frac = self._sync_reset_and_frac(reset_t, alpha_lat)
             self._prev_lab_tensor = cur_lab_t
             if self._anc_lab_tensor is None or is_reset:
                 self._anc_lab_tensor = cur_lab_t.clone()
@@ -845,7 +870,7 @@ class ProgressiveAnchor:
                     align_corners=False,
                 ).clamp(0.0, 1.0)
                 self._anc_lab_tensor = torch.lerp(self._anc_lab_tensor, cur_lab_t, w_px)
-            return self._apply_commit(turn_num, z_cur, alpha_lat, is_reset)
+            return self._apply_commit(turn_num, z_cur, alpha_lat, is_reset, edit_frac=edit_frac)
 
         if prev_pil is None or cur_pil is None:
             raise ValueError("`prev_pil` and `cur_pil` (or `cur_tensor`) are required when detector='lab'.")

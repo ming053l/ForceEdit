@@ -73,11 +73,14 @@ class ForceEditSession:
         """Active inter-turn passing regime (`'pixel'` or `'latent'`)."""
         return self.cfg.passing
 
+    def _pab_enabled(self) -> bool:
+        return bool(self.cfg.adaptive_lambda or self.cfg.lambda_anchor > 0.0 or self.cfg.beta_flow > 0.0)
+
     def _use_latent_anchor_commit(self) -> bool:
         return (
             self.cfg.passing == "latent"
             and self.cfg.latent_anchor_commit
-            and (self.cfg.adaptive_lambda or self.cfg.lambda_anchor > 0.0 or self.cfg.beta_flow > 0.0)
+            and self._pab_enabled()
         )
 
     @property
@@ -202,20 +205,22 @@ class ForceEditSession:
         )
 
         # Zero-decode fast path when latent detector + closed latent passing + lazy decode are all active
+        use_pab = self._pab_enabled()
         need_decode = (
             decode_output
             or self.cfg.passing == "pixel"
-            or self.cfg.detector == "lab"
+            or (use_pab and self.cfg.detector == "lab")
             or external_edit_mask is not None
         )
         commit_anchor_out = self._use_latent_anchor_commit()
 
         if not need_decode:
-            self.anchor.commit_turn(
-                turn_num=self.turn_idx + 1,
-                z_prev=self.cur_packed,
-                z_cur=out_packed,
-            )
+            if use_pab:
+                self.anchor.commit_turn(
+                    turn_num=self.turn_idx + 1,
+                    z_prev=self.cur_packed,
+                    z_cur=out_packed,
+                )
             next_packed = self.anchor.z_anchor.clone() if commit_anchor_out else out_packed
             next_grid = self.backend.unpack_latents(
                 next_packed, self.latent_ids, self.h_lat, self.w_lat, dtype=self.backend.vae.dtype
@@ -229,30 +234,34 @@ class ForceEditSession:
         cand_tensor = self.backend.decode_packed(out_packed, self.latent_ids, self.h_lat, self.w_lat)
         # Bit-exact 8-bit quantization directly on GPU avoids CPU PIL->numpy->GPU bounce
         cand_q = quantize_tensor_u8(cand_tensor)
-        cand_pil = tensor_to_pil(cand_q)
+        need_cand_pil = decode_output or external_edit_mask is not None or self.anchor._prev_lab_tensor is None
+        cand_pil: Optional[Image.Image] = tensor_to_pil(cand_q) if need_cand_pil else None
 
         if self.cfg.passing == "pixel":
-            next_grid, next_packed, _, _, _, _ = self.backend.encode_image(cand_q.to(self.backend.vae.dtype))
-            self.anchor.commit_turn(
-                turn_num=self.turn_idx + 1,
-                z_prev=self.cur_packed,
-                z_cur=next_packed,
-                prev_pil=self.cur_pil,
-                cur_pil=cand_pil,
-                external_edit_mask=external_edit_mask,
-                cur_tensor=cand_q,
-            )
+            next_grid, next_packed = self.backend.encode_image_packed(cand_q.to(self.backend.vae.dtype))
+            if use_pab:
+                self.anchor.commit_turn(
+                    turn_num=self.turn_idx + 1,
+                    z_prev=self.cur_packed,
+                    z_cur=next_packed,
+                    prev_pil=self.cur_pil,
+                    cur_pil=cand_pil,
+                    external_edit_mask=external_edit_mask,
+                    cur_tensor=cand_q,
+                )
             out_pil = cand_pil
         else:
-            is_reset = self.anchor.commit_turn(
-                turn_num=self.turn_idx + 1,
-                z_prev=self.cur_packed,
-                z_cur=out_packed,
-                prev_pil=self.cur_pil,
-                cur_pil=cand_pil,
-                external_edit_mask=external_edit_mask,
-                cur_tensor=cand_q,
-            )
+            is_reset = False
+            if use_pab:
+                is_reset = self.anchor.commit_turn(
+                    turn_num=self.turn_idx + 1,
+                    z_prev=self.cur_packed,
+                    z_cur=out_packed,
+                    prev_pil=self.cur_pil,
+                    cur_pil=cand_pil,
+                    external_edit_mask=external_edit_mask,
+                    cur_tensor=cand_q,
+                )
             if commit_anchor_out:
                 next_packed = self.anchor.z_anchor.clone()
                 if is_reset:
@@ -260,7 +269,7 @@ class ForceEditSession:
                     self._anc_pil = cand_pil
                 elif self.anchor.last_edit_frac <= 0.0:
                     # Keep / zero-edit turn in closed latent passing: emit exact cached anchor frame
-                    if self._anc_pil is None:
+                    if self._anc_pil is None and decode_output:
                         anc_q = quantize_tensor_u8(
                             self.backend.decode_packed(next_packed, self.latent_ids, self.h_lat, self.w_lat)
                         )
@@ -271,7 +280,7 @@ class ForceEditSession:
                     anc_q = quantize_tensor_u8(
                         self.backend.decode_packed(next_packed, self.latent_ids, self.h_lat, self.w_lat)
                     )
-                    out_pil = tensor_to_pil(anc_q)
+                    out_pil = tensor_to_pil(anc_q) if decode_output else None
                     self._anc_pil = out_pil
                     self.anchor.sync_reference_frame(cur_pil=out_pil, cur_tensor=anc_q)
             else:
@@ -283,11 +292,13 @@ class ForceEditSession:
 
         self.cur_grid = next_grid
         self.cur_packed = next_packed
-        self.cur_pil = out_pil
+        if out_pil is not None:
+            self.cur_pil = out_pil
         self.turn_idx += 1
 
         if not decode_output:
             return None
+        assert out_pil is not None
         if self.return_original_size and out_pil.size != self.orig_size:
             return out_pil.resize(self.orig_size, Image.LANCZOS)
         return out_pil

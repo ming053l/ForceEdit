@@ -103,9 +103,11 @@ def compute_3d_lab_dual_mask(
         lc = rgb_to_lab(cand_frames[fi, ::stride, ::stride])
 
         dp = lc - lp
-        dep = np.linalg.norm(dp - np.median(dp.reshape(-1, 3), axis=0)[None, None, :], axis=-1)
+        dp -= np.median(dp.reshape(-1, 3), axis=0)[None, None, :]
+        dep = np.sqrt(dp[..., 0] * dp[..., 0] + dp[..., 1] * dp[..., 1] + dp[..., 2] * dp[..., 2], dtype=np.float32)
         da = lc - la
-        dea = np.linalg.norm(da - np.median(da.reshape(-1, 3), axis=0)[None, None, :], axis=-1)
+        da -= np.median(da.reshape(-1, 3), axis=0)[None, None, :]
+        dea = np.sqrt(da[..., 0] * da[..., 0] + da[..., 1] * da[..., 1] + da[..., 2] * da[..., 2], dtype=np.float32)
         dmin = np.minimum(dep, dea)
 
         core = (dmin > core_de_thresh).astype(np.uint8)
@@ -116,27 +118,27 @@ def compute_3d_lab_dual_mask(
             blurred = cv2.GaussianBlur(dil, (5, 5), 1.1)
             frame_masks[fi] = np.clip(blurred * 1.3, 0.0, 1.0)
 
-    # 3x3x3 spatiotemporal median smoothing removes single-frame flicker speckles
-    fm_t = _median_filter_3d(torch.from_numpy(frame_masks))
+    # 3x3x3 spatiotemporal median smoothing on target device removes single-frame flicker speckles
+    fm_t = _median_filter_3d(torch.from_numpy(frame_masks).to(dev))
     tf_map = _causal_token_frames(n_frames, t_lat)
 
-    grid_m = torch.zeros((t_lat, h_lat, w_lat), dtype=torch.float32)
+    grid_m = torch.zeros((t_lat, 1, h_lat, w_lat), device=dev, dtype=torch.float32)
     for lt in range(t_lat):
         idx = np.where(tf_map == lt)[0]
         if len(idx) == 0:
             continue
         sl = fm_t[idx].max(dim=0).values.unsqueeze(0).unsqueeze(0)  # (1, 1, sh, sw)
-        pooled = F.interpolate(sl, size=(h_lat, w_lat), mode="area")[0, 0]
-        grid_m[lt] = pooled
+        grid_m[lt : lt + 1] = F.interpolate(sl, size=(h_lat, w_lat), mode="area")
 
-    # Mild 3D feathering for seamless latent transitions
-    grid_np = grid_m.numpy()
-    for lt in range(t_lat):
-        grid_np[lt] = cv2.GaussianBlur(grid_np[lt], (3, 3), 0.5)
-    grid_np = np.clip(grid_np * 1.15, 0.0, 1.0)
-    if float(grid_np.max()) < 0.05:
+    # Mild separable 3x3 Gaussian feathering directly on device (zero CPU bounce)
+    g1d = torch.tensor([0.13533528, 1.0, 0.13533528], device=dev, dtype=torch.float32)  # exp(-0.5 / 0.5^2)
+    g1d = g1d / g1d.sum()
+    grid_b = F.conv2d(F.pad(grid_m, (1, 1, 0, 0), mode="replicate"), g1d.view(1, 1, 1, 3))
+    grid_b = F.conv2d(F.pad(grid_b, (0, 0, 1, 1), mode="replicate"), g1d.view(1, 1, 3, 1))
+    grid_b = (grid_b * 1.15).clamp(0.0, 1.0)
+    if float(grid_b.max().item()) < 0.05:
         return torch.zeros((1, n_tok, 1), device=dev, dtype=torch.float32)
-    return torch.from_numpy(grid_np.reshape(1, n_tok, 1)).to(device=dev, dtype=torch.float32)
+    return grid_b.reshape(1, n_tok, 1)
 
 
 def compose_sparse_3d_anchor(

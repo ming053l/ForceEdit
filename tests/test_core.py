@@ -622,6 +622,51 @@ def test_revelio_beta_flow_parameter_compatibility():
         assert inst._pab_enabled() is False
 
 
+def test_optimizations_fused_sobel_dual_encoder_and_batch_text_ids():
+    from forceedit.flux2 import Flux2KleinBackend
+
+    # 1) Dual-encoder anchor update honors Eq. (7) dual_ref_mask reversion guard & commit_dilate_px
+    anc_rgb = np.full((64, 64, 3), 120.0, dtype=np.float32)
+    arr_prev = np.full((64, 64, 3), 120, dtype=np.uint8)
+    arr_prev[16:40, 16:40] = [240, 40, 40]
+    im_prev = Image.fromarray(arr_prev)
+    im_anc = Image.fromarray(anc_rgb.astype(np.uint8))
+    anc_lat = torch.zeros(1, 4, 1, 8, 8)
+    new_rgb, new_lat, rst = update_dual_encoder_anchors(
+        anc_rgb, anc_lat, im_prev, im_anc, torch.ones_like(anc_lat), config=PABConfig.tight(commit_dilate_px=0)
+    )
+    assert not rst and np.allclose(new_rgb, anc_rgb) and torch.allclose(new_lat, anc_lat)
+
+    # 2) Non-contiguous rgb_patch_mode succeeds and non-multiple-of-3 channels raises ValueError
+    z_nc = torch.randn(1, 12, 16).transpose(1, 2)  # (1, 16, 12) non-contiguous
+    out_nc, _ = debias_teacher_prediction(z_nc + 0.5, z_nc, rgb_patch_mode=True)
+    assert out_nc.shape == (1, 16, 12)
+    try:
+        debias_teacher_prediction(torch.randn(1, 16, 10), torch.randn(1, 16, 10), rgb_patch_mode=True)
+        assert False, "Expected ValueError when channels % 3 != 0"
+    except ValueError:
+        pass
+
+    # 3) encode_prompts_batch handles shared text_ids with shape[0] == 1 across multi-prompt chunks
+    class _SharedIdsPipe:
+        text_encoder = None
+
+        @staticmethod
+        def encode_prompt(prompt, device):
+            b = len(prompt)
+            return torch.ones((b, 8, 4), device=device), torch.zeros((1, 8, 3), device=device)
+
+    be = Flux2KleinBackend.__new__(Flux2KleinBackend)
+    be.pipe = _SharedIdsPipe()
+    be.device = torch.device("cpu")
+    be._prompt_cache = {}
+    be._te_on_gpu = True
+    be.encode_prompts_batch(["p1", "p2", "p3"], batch_size=3)
+    for k in ("p1", "p2", "p3"):
+        pe, tids = be._prompt_cache[k]
+        assert pe.shape == (1, 8, 4) and tids.shape == (1, 8, 3)
+
+
 if __name__ == "__main__":
     test_debias_recovers_exact_uniform_bias_latent()
     test_debias_recovers_uniform_rgb_bias_vae_free()
@@ -641,4 +686,5 @@ if __name__ == "__main__":
     test_pab_v11_presets_tight_commit_and_exact_geodesic_landing()
     test_early_stopping_preserves_blended_flow_ode_anchoring()
     test_revelio_beta_flow_parameter_compatibility()
+    test_optimizations_fused_sobel_dual_encoder_and_batch_text_ids()
     print("ALL CORE TESTS PASSED!")

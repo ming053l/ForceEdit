@@ -120,6 +120,7 @@ class Flux2KleinBackend:
         self.base_transformer: Optional[Flux2Transformer2DModel] = None
         self._prompt_cache: Dict[str, Tuple[torch.Tensor, torch.Tensor]] = {}
         self._sigma_cache: Dict[Tuple[int, int], torch.Tensor] = {}
+        self._unpack_takes_hw: Optional[bool] = None
         self.last_steps_run: int = 0
         self._te_on_gpu = (
             pipe.text_encoder is not None
@@ -229,8 +230,10 @@ class Flux2KleinBackend:
             chunk = todo[i : i + batch_size]
             prompt_embeds, text_ids = self.pipe.encode_prompt(prompt=chunk, device=self.device)
             embeds_cpu, ids_cpu = prompt_embeds.to(torch.bfloat16).cpu(), text_ids.cpu()
+            batched_ids = ids_cpu.shape[0] == len(chunk)
             for j, prompt in enumerate(chunk):
-                self._prompt_cache[prompt] = (embeds_cpu[j : j + 1].clone(), ids_cpu[j : j + 1].clone())
+                t_row = ids_cpu[j : j + 1].clone() if batched_ids else ids_cpu.clone()
+                self._prompt_cache[prompt] = (embeds_cpu[j : j + 1].clone(), t_row)
 
     @torch.no_grad()
     def get_prompt_embeds(self, prompt: str) -> Tuple[torch.Tensor, torch.Tensor]:
@@ -240,16 +243,22 @@ class Flux2KleinBackend:
         return embeds_cpu.to(self.device, non_blocking=True), ids_cpu.to(self.device, non_blocking=True)
 
     @torch.no_grad()
+    def encode_image_packed(self, img_tensor: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Fast VAE encode returning `(grid, packed)` without recomputing static positional IDs."""
+        z = self.vae.encode(img_tensor.to(self.device, self.vae.dtype)).latent_dist.mode()
+        z_norm = (self.pipe._patchify_latents(z) - self.bn_mean) / self.bn_std
+        packed = self.pipe._pack_latents(z_norm).to(self.dtype)
+        return z_norm, packed
+
+    @torch.no_grad()
     def encode_image(
         self, img_tensor: torch.Tensor
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, int, int]:
         """Encode `(B, 3, H, W)` in `[-1, 1]` -> `(grid, packed, latent_ids, cond_ids, h_lat, w_lat)`."""
-        z = self.vae.encode(img_tensor.to(self.device, self.vae.dtype)).latent_dist.mode()
-        z_norm = (self.pipe._patchify_latents(z) - self.bn_mean) / self.bn_std
+        z_norm, packed = self.encode_image_packed(img_tensor)
         h_lat, w_lat = int(z_norm.shape[2]), int(z_norm.shape[3])
         latent_ids = self.pipe._prepare_latent_ids(z_norm).to(self.device)
         cond_ids = self.pipe._prepare_image_ids([z_norm]).to(self.device)
-        packed = self.pipe._pack_latents(z_norm).to(self.dtype)
         return z_norm, packed, latent_ids, cond_ids, h_lat, w_lat
 
     @torch.no_grad()
@@ -262,10 +271,18 @@ class Flux2KleinBackend:
         dtype: Optional[torch.dtype] = None,
     ) -> torch.Tensor:
         """Unpack `(B, N, C)` tokens -> `(B, C, h_lat, w_lat)` across diffusers versions."""
-        x = packed.to(dtype) if dtype is not None else packed
-        try:
+        x = packed.to(dtype) if (dtype is not None and packed.dtype != dtype) else packed
+        takes_hw = getattr(self, "_unpack_takes_hw", None)
+        if takes_hw is True:
             return self.pipe._unpack_latents_with_ids(x, latent_ids, h_lat, w_lat)
+        if takes_hw is False:
+            return self.pipe._unpack_latents_with_ids(x, latent_ids)
+        try:
+            out = self.pipe._unpack_latents_with_ids(x, latent_ids, h_lat, w_lat)
+            self._unpack_takes_hw = True
+            return out
         except TypeError:
+            self._unpack_takes_hw = False
             return self.pipe._unpack_latents_with_ids(x, latent_ids)
 
     @torch.no_grad()
@@ -281,7 +298,7 @@ class Flux2KleinBackend:
     ) -> torch.Tensor:
         """Simulate inter-turn pixel-space re-encoding: decode -> 8-bit quantize -> VAE encode."""
         img = self.decode_packed(packed, latent_ids, h_lat, w_lat)
-        _, repacked, _, _, _, _ = self.encode_image(quantize_tensor_u8(img))
+        _, repacked = self.encode_image_packed(quantize_tensor_u8(img))
         return repacked
 
     def get_sigmas(self, image_seq_len: int, num_steps: int = 4) -> torch.Tensor:
@@ -426,7 +443,7 @@ class Flux2KleinBackend:
             frames.append(out_pil)
             if idx + 1 < len(instructions):
                 if use_pixel:
-                    _, cur_packed, _, _, _, _ = self.encode_image(out_q.to(self.vae.dtype))
+                    _, cur_packed = self.encode_image_packed(out_q.to(self.vae.dtype))
                 else:
                     cur_packed = out_packed
         return frames
