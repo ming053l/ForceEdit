@@ -197,6 +197,7 @@ class Flux2KleinBackend:
                 # Trainable LoRA weights stay in float32: bf16 rounds away AdamW steps of ~lr=4e-5
                 # on lora_A (std 1/r). PEFT casts activations to the LoRA dtype and back internally.
                 param.data = param.data.float()
+        self.student._forceedit_fp32_lora = True
         self.student.to(self.device)
 
     def load_base_teacher(self, aux_lora_rank: int = 16) -> None:
@@ -221,6 +222,7 @@ class Flux2KleinBackend:
             param.requires_grad = "lora_" in name
             if param.requires_grad:
                 param.data = param.data.float()  # float32 aux-critic LoRA (see attach_student_lora)
+        base._forceedit_fp32_lora = True
         self.base_transformer = base.to(self.device)
 
     def student_lora_params(self) -> List[nn.Parameter]:
@@ -349,15 +351,19 @@ class Flux2KleinBackend:
     ) -> torch.Tensor:
         hidden_states = torch.cat([x_packed, cond_packed], dim=1).to(self.dtype)
         ids = img_ids if img_ids is not None else torch.cat([latent_ids, cond_ids], dim=1)
-        out = transformer(
-            hidden_states=hidden_states,
-            timestep=sigma.to(self.dtype),
-            guidance=None,
-            encoder_hidden_states=prompt_embeds.to(self.dtype),
-            txt_ids=text_ids,
-            img_ids=ids,
-            return_dict=False,
-        )[0]
+        # Transformers carrying float32 trainable LoRA run under bf16 autocast: matmuls stay in bf16
+        # (fast) while AdamW keeps exact float32 master weights. Fused inference models are untouched.
+        use_autocast = getattr(transformer, "_forceedit_fp32_lora", False) and hidden_states.device.type == "cuda"
+        with torch.autocast("cuda", dtype=self.dtype, enabled=use_autocast):
+            out = transformer(
+                hidden_states=hidden_states,
+                timestep=sigma.to(self.dtype),
+                guidance=None,
+                encoder_hidden_states=prompt_embeds.to(self.dtype),
+                txt_ids=text_ids,
+                img_ids=ids,
+                return_dict=False,
+            )[0]
         return out[:, : x_packed.shape[1]]
 
     def predict_aux_velocity(
