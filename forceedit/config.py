@@ -1,7 +1,7 @@
 """Typed configuration dataclasses for ForceEdit DSF training and PAB inference."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 
@@ -40,10 +40,18 @@ class PABConfig:
     lambda_min: float = 0.70  # Blending weight on freshly edited tokens when adaptive_lambda=True
     lambda_max: float = 0.96  # Blending weight on long-static background when adaptive_lambda=True
     age_decay: float = 0.50  # Per-turn confidence recovery rate toward lambda_max
+    # Internal: values auto-derived by __post_init__, so `dataclasses.replace(cfg, passing=..., detector=...)`
+    # re-derives them instead of treating them as explicit (conflicting) user inputs.
+    _auto_pixel_roundtrip: Optional[bool] = field(default=None, repr=False, compare=False)
+    _auto_soft_temp: Optional[float] = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if self.passing not in ("pixel", "latent"):
             raise ValueError(f"Unsupported passing mode '{self.passing}'; expected 'pixel' or 'latent'.")
+        if self.pixel_roundtrip is not None and self.pixel_roundtrip == self._auto_pixel_roundtrip:
+            self.pixel_roundtrip = None  # carried over from a previous derivation, not set by the user
+        if self.soft_temp is not None and self.soft_temp == self._auto_soft_temp:
+            self.soft_temp = None
         if self.pixel_roundtrip is None:
             self.pixel_roundtrip = self.passing == "pixel"
         else:
@@ -55,6 +63,7 @@ class PABConfig:
                     "Conflicting PABConfig: passing='latent' cannot be combined with pixel_roundtrip=True."
                 )
             self.pixel_roundtrip = rt
+        self._auto_pixel_roundtrip = self.pixel_roundtrip
         if self.detector not in ("lab", "latent"):
             raise ValueError(f"Unsupported detector '{self.detector}'; expected 'lab' or 'latent'.")
         if not 0.0 <= self.lambda_anchor <= 1.0:
@@ -63,6 +72,9 @@ class PABConfig:
             raise ValueError(f"beta_flow must be in [0, 1], got {self.beta_flow}.")
         if self.soft_temp is None:
             self.soft_temp = 1.5 if self.detector == "lab" else 0.08
+            self._auto_soft_temp = self.soft_temp
+        else:
+            self._auto_soft_temp = None
         if self.soft_temp <= 0.0:
             raise ValueError(f"soft_temp must be positive, got {self.soft_temp}.")
         if not (0.0 <= self.lambda_min <= self.lambda_max <= 1.0):

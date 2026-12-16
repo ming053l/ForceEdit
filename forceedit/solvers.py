@@ -114,7 +114,11 @@ def integrate_rectified_flow(
                     return x0_hat, k + 1
             x0_hat_prev = x0_hat
 
-        if solver == "ab2" and v_prev is not None and h_prev is not None:
+        # Under Blended-Flow anchoring the last update must be a single Euler step so that
+        # `x - s * v_anc` lands exactly on `z_anchor` for unedited tokens (AB2 would mix in the
+        # stale, un-anchored `v_prev`, which also predates the step-K-2 geodesic blend).
+        anchored_last = use_blended_flow and k == num_steps - 1
+        if solver == "ab2" and v_prev is not None and h_prev is not None and not anchored_last:
             # Exact variable-step Adams-Bashforth 2: h_k * [(1 + h_k/(2*h_{k-1})) v_k - (h_k/(2*h_{k-1})) v_{k-1}]
             ratio = h_cur / (2.0 * h_prev)
             x = x + h_cur * ((1.0 + ratio) * v - ratio * v_prev)

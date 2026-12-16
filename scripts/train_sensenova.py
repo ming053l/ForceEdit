@@ -82,6 +82,7 @@ from forceedit.image_ops import pil_to_tensor, tensor_to_pil
 from forceedit.training import (
     KEEP_PROMPTS,
     add_common_dsf_args,
+    reject_unsupported_dsf_args,
     append_jsonl,
     load_training_chains,
     seed_everything,
@@ -627,7 +628,9 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--num-steps", type=int, default=8)
     ap.add_argument("--timestep-shift", type=float, default=3.0)
     ap.add_argument("--grad-ckpt", action="store_true")
-    return ap.parse_args()
+    args = ap.parse_args()
+    reject_unsupported_dsf_args(ap, args, ('p_pixel_rt', 'affine_debias_strength', 'keep_noise_std', 'batch_cfg', 'rollout_reuse_steps'))
+    return args
 
 
 def main() -> None:

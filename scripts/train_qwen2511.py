@@ -41,6 +41,7 @@ from forceedit.debias import compute_dmd_target, debias_teacher_prediction, samp
 from forceedit.training import (
     KEEP_PROMPTS,
     add_common_dsf_args,
+    reject_unsupported_dsf_args,
     append_jsonl,
     load_training_chains,
     seed_everything,
@@ -177,6 +178,10 @@ class Qwen2511ForceEditEngine:
     def set_mode_student(self) -> None:
         self.pipe.transformer.enable_adapters()
         self.pipe.transformer.set_adapter(["lightning", "student_fe"])
+        # PEFT's set_adapter marks every activated adapter trainable; keep the Lightning LoRA frozen.
+        for n, p in self.pipe.transformer.named_parameters():
+            if ".lightning." in n:
+                p.requires_grad_(False)
 
     def set_mode_teacher(self) -> None:
         self.pipe.transformer.disable_adapters()
@@ -498,7 +503,9 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--resolution", type=int, default=512)
     ap.add_argument("--num-steps", type=int, default=4)
-    return ap.parse_args()
+    args = ap.parse_args()
+    reject_unsupported_dsf_args(ap, args, ('affine_debias_strength', 'keep_noise_std', 'batch_cfg', 'rollout_reuse_steps'))
+    return args
 
 
 def main() -> None:

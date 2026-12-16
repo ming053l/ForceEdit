@@ -384,7 +384,9 @@ def compute_lab_pab_tensor(
         ) * (k_open * k_open)
         clean = raw * (support >= min(min_px, max(4, (k_open * k_open) // 2))).float()
 
-        # Bit-exact separable 1D max-pool dilation: 2*k_dil ops instead of k_dil^2 (12.5x fewer ops at k=25)
+        # Separable 1D max-pool dilation with a SQUARE (2*(d//2)+1) footprint: 2*k_dil ops instead of k_dil^2.
+        # Note: this is not identical to the numpy path's cv2.MORPH_ELLIPSE(d) kernel; the square covers
+        # slightly more area (~+16% for a 16x16 edit at d=24). The session's default commit uses this path.
         if int(dilate_px) >= 2:
             rad = int(dilate_px) // 2
             k_dil = 2 * rad + 1
@@ -809,6 +811,26 @@ class ProgressiveAnchor:
             return torch.lerp(z_prev.float(), self.z_anchor.float(), lam).to(z_prev.dtype)
         return torch.lerp(z_prev.float(), self.z_anchor.float(), self.cfg.lambda_anchor).to(z_prev.dtype)
 
+    def _external_mask_np(self, external_edit_mask) -> np.ndarray:
+        """Normalize a user-supplied edit mask to float32 `(height, width)` in `[0, 1]`."""
+        if isinstance(external_edit_mask, torch.Tensor):
+            external_edit_mask = external_edit_mask.detach().float().cpu().numpy()
+        ext = np.asarray(external_edit_mask, dtype=np.float32)
+        ext = np.squeeze(ext)
+        if ext.ndim == 3:
+            ext = ext[..., 0]
+        if ext.ndim != 2:
+            raise ValueError(f"external_edit_mask must be 2D (H, W), got shape {np.shape(external_edit_mask)}.")
+        if ext.shape != (self.height, self.width):
+            ext = cv2.resize(ext, (self.width, self.height), interpolation=cv2.INTER_LINEAR)
+        return np.clip(ext, 0.0, 1.0)
+
+    def _external_mask_tensors(self, external_edit_mask, device) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Return `(ext_px (1,1,H,W), ext_lat (1,N,1))` float32 tensors for an external edit mask."""
+        ext_px = torch.from_numpy(self._external_mask_np(external_edit_mask)).to(device)[None, None]
+        ext_lat = F.interpolate(ext_px, size=(self.h_lat, self.w_lat), mode="area")
+        return ext_px, ext_lat.view(1, self.h_lat * self.w_lat, 1)
+
     def commit_turn(
         self,
         turn_num: int,
@@ -837,7 +859,7 @@ class ProgressiveAnchor:
             is_reset, edit_frac = self._sync_reset_and_frac(reset_t, alpha_lat)
             return self._apply_commit(turn_num, z_cur, alpha_lat, is_reset, edit_frac=edit_frac)
 
-        if cur_tensor is not None and self._prev_lab_tensor is not None and external_edit_mask is None:
+        if cur_tensor is not None and self._prev_lab_tensor is not None:
             cur_lab_t = rgb_tensor_to_lab(cur_tensor, value_range="-1_1")
             anc_lab_t = self._anc_lab_tensor if self.cfg.dual_ref_mask else None
             c_dil = self.cfg.dilate_px if self.cfg.commit_dilate_px is None else self.cfg.commit_dilate_px
@@ -858,6 +880,10 @@ class ProgressiveAnchor:
                 soft_temp=self.cfg.soft_temp,
                 anc_lab=anc_lab_t,
             )
+            ext_px_t: Optional[torch.Tensor] = None
+            if external_edit_mask is not None:
+                ext_px_t, ext_lat = self._external_mask_tensors(external_edit_mask, cur_lab_t.device)
+                alpha_lat = torch.maximum(alpha_lat, ext_lat)
             is_reset, edit_frac = self._sync_reset_and_frac(reset_t, alpha_lat)
             self._prev_lab_tensor = cur_lab_t
             if self._anc_lab_tensor is None or is_reset:
@@ -869,6 +895,8 @@ class ProgressiveAnchor:
                     mode="bilinear",
                     align_corners=False,
                 ).clamp(0.0, 1.0)
+                if ext_px_t is not None and ext_px_t.shape[-2:] == w_px.shape[-2:]:
+                    w_px = torch.maximum(w_px, ext_px_t)
                 self._anc_lab_tensor = torch.lerp(self._anc_lab_tensor, cur_lab_t, w_px)
             return self._apply_commit(turn_num, z_cur, alpha_lat, is_reset, edit_frac=edit_frac)
 
@@ -880,7 +908,12 @@ class ProgressiveAnchor:
         else:
             prev_lab = rgb_to_lab(pil_to_rgb_u8(prev_pil))
         if self._anc_lab_np is None:
-            self._anc_lab_np = prev_lab.copy()
+            # First numpy-path commit: seed the anchor reference from the cached anchor frame when one
+            # exists (tensor path ran before), otherwise prev frame == anchor frame on the first turn.
+            if self._anc_lab_tensor is not None and tuple(self._anc_lab_tensor.shape[-2:]) == prev_lab.shape[:2]:
+                self._anc_lab_np = self._anc_lab_tensor[0].permute(1, 2, 0).float().cpu().numpy()
+            else:
+                self._anc_lab_np = prev_lab.copy()
         cur_lab = rgb_to_lab(pil_to_rgb_u8(cur_pil))
         self._prev_lab_np = cur_lab
         self._prev_pil_id = id(cur_pil)
@@ -894,6 +927,9 @@ class ProgressiveAnchor:
         )
         if reset:
             self._anc_lab_np = cur_lab.copy()
+            if cur_tensor is not None:
+                self._prev_lab_tensor = rgb_tensor_to_lab(cur_tensor, value_range="-1_1")
+                self._anc_lab_tensor = self._prev_lab_tensor.clone()
             ones = torch.ones((1, self.h_lat * self.w_lat, 1), device=z_cur.device, dtype=torch.float32)
             return self._apply_commit(turn_num, z_cur, ones, is_reset=True)
 
@@ -918,12 +954,7 @@ class ProgressiveAnchor:
         alpha_lat = turn_lat_2d.view(1, self.h_lat * self.w_lat, 1).to(z_cur.device, dtype=torch.float32)
 
         if external_edit_mask is not None:
-            ext = np.asarray(external_edit_mask, dtype=np.float32)
-            if ext.ndim == 3:
-                ext = ext[..., 0]
-            if ext.shape != (self.height, self.width):
-                ext = cv2.resize(ext, (self.width, self.height), interpolation=cv2.INTER_LINEAR)
-            ext_clip = np.clip(ext, 0.0, 1.0)
+            ext_clip = self._external_mask_np(external_edit_mask)
             soft_px = np.maximum(soft_px, ext_clip)
             ext_lat = F.interpolate(
                 torch.from_numpy(ext_clip).unsqueeze(0).unsqueeze(0),
@@ -933,5 +964,17 @@ class ProgressiveAnchor:
             alpha_lat = torch.maximum(alpha_lat, ext_lat)
 
         w_px_np = np.clip(soft_px, 0.0, 1.0)[..., None]
-        self._anc_lab_np = (1.0 - w_px_np) * self._anc_lab_np + w_px_np * cur_lab
+        self._anc_lab_np = ((1.0 - w_px_np) * self._anc_lab_np + w_px_np * cur_lab).astype(np.float32)
+        if cur_tensor is not None:
+            # Keep the GPU Lab caches in step so a later tensor-path turn compares against this frame.
+            cur_lab_t = rgb_tensor_to_lab(cur_tensor, value_range="-1_1")
+            self._prev_lab_tensor = cur_lab_t
+            if self._anc_lab_tensor is None:
+                self._anc_lab_tensor = cur_lab_t.clone()
+            else:
+                w_px_t = torch.from_numpy(np.clip(soft_px, 0.0, 1.0).astype(np.float32)).to(cur_lab_t.device)
+                if w_px_t.shape == cur_lab_t.shape[-2:]:
+                    self._anc_lab_tensor = torch.lerp(self._anc_lab_tensor, cur_lab_t, w_px_t[None, None])
+                else:
+                    self._anc_lab_tensor = cur_lab_t.clone()
         return self._apply_commit(turn_num, z_cur, alpha_lat, is_reset=False)

@@ -262,9 +262,11 @@ class _BaseForceEditRevelioSession:
                 else:
                     self.cur_latents = z_out_f32.clone()
                     out_pil = cand_pil
+                    self._anc_pil = None  # cached frame no longer matches cur_latents
             else:
                 self.cur_latents = z_out_f32.clone()
                 out_pil = cand_pil
+                self._anc_pil = None  # cached frame no longer matches cur_latents
 
         self.cur_pil = out_pil
         self.turn_idx += 1

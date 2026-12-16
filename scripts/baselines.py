@@ -232,3 +232,10 @@ def run_freqedit_chain(
             else:
                 cur_packed = out_packed
     return frames
+
+
+if __name__ == "__main__":
+    print(__doc__)
+    print("This module has no CLI. Import it (from the repo root) and call one of:")
+    print("  run_emu_edit_chain, run_vae_lfa_chain, run_freqedit_chain")
+    print("e.g.  PYTHONPATH=. python -c 'from scripts.baselines import run_freqedit_chain'")

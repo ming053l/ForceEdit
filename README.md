@@ -163,6 +163,7 @@ Train a rank-16 DSF LoRA on-policy (`<1.5 GPU-h` on 1 GPU) using the public **[`
 
 ```bash
 # Download MagicBrush-80 (30 MB) and train FLUX.2-klein-4B/9B
+mkdir -p data
 python -c "from huggingface_hub import hf_hub_download; print(hf_hub_download('ming0531/ForceEdit', 'training_data/forceedit_train_magicbrush_80.tar.gz'))" \
   | xargs -I{} tar -xzf {} -C data/
 

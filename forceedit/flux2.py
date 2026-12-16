@@ -81,6 +81,18 @@ def export_diffusers_lora(
     save_dir = Path(save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
     state_dict = get_peft_model_state_dict(transformer, adapter_name=adapter_name)
+    # Diffusers loads these files with lora_alpha == rank (scaling 1.0). Fold any other PEFT scaling
+    # (lora_alpha / r) into lora_B so a custom alpha survives export with the same effective strength.
+    for mod_name, mod in transformer.named_modules():
+        scaling = getattr(mod, "scaling", None)
+        if not isinstance(scaling, dict) or adapter_name not in scaling:
+            continue
+        s = float(scaling[adapter_name])
+        if s == 1.0:
+            continue
+        for key in (f"{mod_name}.lora_B.weight", f"{mod_name}.lora_B.{adapter_name}.weight"):
+            if key in state_dict:
+                state_dict[key] = state_dict[key].float() * s
     diffusers_sd = {
         (k if k.startswith("transformer.") else f"transformer.{k}"): v.detach().to(torch.bfloat16).contiguous().cpu()
         for k, v in state_dict.items()
@@ -181,6 +193,10 @@ class Flux2KleinBackend:
         self.student.set_adapter(adapter_name)
         for name, param in self.student.named_parameters():
             param.requires_grad = "lora_" in name
+            if param.requires_grad:
+                # Trainable LoRA weights stay in float32: bf16 rounds away AdamW steps of ~lr=4e-5
+                # on lora_A (std 1/r). PEFT casts activations to the LoRA dtype and back internally.
+                param.data = param.data.float()
         self.student.to(self.device)
 
     def load_base_teacher(self, aux_lora_rank: int = 16) -> None:
@@ -203,6 +219,8 @@ class Flux2KleinBackend:
         base.set_adapter("aux")
         for name, param in base.named_parameters():
             param.requires_grad = "lora_" in name
+            if param.requires_grad:
+                param.data = param.data.float()  # float32 aux-critic LoRA (see attach_student_lora)
         self.base_transformer = base.to(self.device)
 
     def student_lora_params(self) -> List[nn.Parameter]:
@@ -258,7 +276,11 @@ class Flux2KleinBackend:
         z_norm, packed = self.encode_image_packed(img_tensor)
         h_lat, w_lat = int(z_norm.shape[2]), int(z_norm.shape[3])
         latent_ids = self.pipe._prepare_latent_ids(z_norm).to(self.device)
-        cond_ids = self.pipe._prepare_image_ids([z_norm]).to(self.device)
+        # diffusers' _prepare_image_ids handles one reference latent of batch 1; ids are identical across
+        # the batch, so build them once and expand.
+        cond_ids = self.pipe._prepare_image_ids([z_norm[:1]]).to(self.device)
+        if z_norm.shape[0] > 1:
+            cond_ids = cond_ids.expand(z_norm.shape[0], -1, -1)
         return z_norm, packed, latent_ids, cond_ids, h_lat, w_lat
 
     @torch.no_grad()

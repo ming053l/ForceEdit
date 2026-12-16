@@ -40,6 +40,8 @@ class ForceEditSession:
         self.orig_size = source_pil.size
         w = width if width is not None else (self.orig_size[0] // 16) * 16
         h = height if height is not None else (self.orig_size[1] // 16) * 16
+        if w <= 0 or h <= 0:
+            raise ValueError(f"Source image {self.orig_size} is too small; width and height must be >= 16.")
         if w % 16 != 0 or h % 16 != 0:
             raise ValueError(f"width ({w}) and height ({h}) must be divisible by 16.")
         self.width, self.height = int(w), int(h)
@@ -56,6 +58,7 @@ class ForceEditSession:
         self._single_img_ids = torch.cat([self.latent_ids, self._single_cond_ids], dim=1)
         self.cur_pil = tensor_to_pil(img0)
         self._anc_pil: Optional[Image.Image] = None
+        self._anc_q: Optional[torch.Tensor] = None  # quantized tensor of the cached `_anc_pil` frame
         self.turn_idx = 0
 
         self.anchor = ProgressiveAnchor(
@@ -226,6 +229,7 @@ class ForceEditSession:
                 next_packed, self.latent_ids, self.h_lat, self.w_lat, dtype=self.backend.vae.dtype
             )
             self._anc_pil = None
+            self._anc_q = None
             self.cur_grid = next_grid
             self.cur_packed = next_packed
             self.turn_idx += 1
@@ -267,6 +271,7 @@ class ForceEditSession:
                 if is_reset:
                     out_pil = cand_pil
                     self._anc_pil = cand_pil
+                    self._anc_q = cand_q if cand_pil is not None else None
                 elif self.anchor.last_edit_frac <= 0.0:
                     # Keep / zero-edit turn in closed latent passing: emit exact cached anchor frame
                     if self._anc_pil is None and decode_output:
@@ -274,7 +279,12 @@ class ForceEditSession:
                             self.backend.decode_packed(next_packed, self.latent_ids, self.h_lat, self.w_lat)
                         )
                         self._anc_pil = tensor_to_pil(anc_q)
+                        self._anc_q = anc_q
                         self.anchor.sync_reference_frame(cur_pil=self._anc_pil, cur_tensor=anc_q)
+                    elif self._anc_q is not None:
+                        # The emitted frame is the cached anchor, not the (discarded) candidate the
+                        # commit just cached as the previous-turn Lab reference.
+                        self.anchor.sync_reference_frame(cur_pil=self._anc_pil, cur_tensor=self._anc_q, sync_anchor=False)
                     out_pil = self._anc_pil
                 else:
                     anc_q = quantize_tensor_u8(
@@ -282,6 +292,7 @@ class ForceEditSession:
                     )
                     out_pil = tensor_to_pil(anc_q) if decode_output else None
                     self._anc_pil = out_pil
+                    self._anc_q = anc_q if out_pil is not None else None
                     self.anchor.sync_reference_frame(cur_pil=out_pil, cur_tensor=anc_q)
             else:
                 next_packed = out_packed
