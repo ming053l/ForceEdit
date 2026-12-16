@@ -284,7 +284,7 @@ class ForceEditSession:
                     elif self._anc_q is not None:
                         # The emitted frame is the cached anchor, not the (discarded) candidate the
                         # commit just cached as the previous-turn Lab reference.
-                        self.anchor.sync_reference_frame(cur_pil=self._anc_pil, cur_tensor=self._anc_q, sync_anchor=False)
+                        self.anchor.sync_reference_frame(cur_tensor=self._anc_q, sync_anchor=False)
                     out_pil = self._anc_pil
                 else:
                     anc_q = quantize_tensor_u8(

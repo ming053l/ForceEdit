@@ -30,6 +30,11 @@ from .image_ops import pil_to_rgb_u8, rgb_tensor_to_lab, rgb_to_lab
 _KERNEL_CACHE: Dict[Tuple[torch.device, str], Any] = {}
 
 
+
+# Soft-mask confidences below this are treated as exactly 0: unchanged regions then stay bit-exact in the
+# anchor (instead of creeping ~0.3%/turn toward each candidate) and no-edit turns take the zero-decode path.
+SOFT_MASK_FLOOR = 0.01
+
 def _get_static_kernels(device: torch.device) -> Dict[str, torch.Tensor]:
     key = (device, "latent_pab_v1")
     if key not in _KERNEL_CACHE:
@@ -124,6 +129,7 @@ def _dist_to_mask_np(
         if feather_px > 1:
             fk = feather_px | 1
             soft_px = cv2.GaussianBlur(soft_px, (fk, fk), 0)
+        soft_px[soft_px < SOFT_MASK_FLOOR] = 0.0
         dilated = (soft_px > 0.1).astype(np.float32)
     else:
         raw = (smoothed > de_thresh).astype(np.uint8)
@@ -370,6 +376,7 @@ def compute_lab_pab_tensor(
         if feather_px > 1:
             kfh, kfv = _gaussian_1d_kernel(feather_px, 0.0, device)
             soft_px = _separable_blur_2d(soft_px, kfh, kfv)
+        soft_px = soft_px.masked_fill(soft_px < SOFT_MASK_FLOOR, 0.0)
     else:
         raw = (smoothed > de_thresh).float()
         # Pure-tensor speck suppression via separable 1D local support density (O(k) vs O(k^2))
@@ -498,6 +505,7 @@ def detect_latent_edit_mask_tensor(
     if soft_mask:
         soft_lat = torch.sigmoid(((smoothed - tau_lat) / max(1e-4, soft_temp)).clamp(-20.0, 20.0))
         soft_lat = _separable_blur_2d(soft_lat, ker["g00_h"], ker["g00_v"]).clamp(0.0, 1.0)
+        soft_lat = soft_lat.masked_fill(soft_lat < SOFT_MASK_FLOOR, 0.0)
         edit_tok_frac_t = (soft_lat > 0.5).float().mean()
     else:
         raw_2d = (smoothed > tau_lat).float()
@@ -650,7 +658,7 @@ class ProgressiveAnchor:
         self.last_edit_frac: float = 0.0
         self._prev_lab_np: Optional[np.ndarray] = None
         self._anc_lab_np: Optional[np.ndarray] = None
-        self._prev_pil_id: Optional[int] = None
+        self._prev_pil: Optional[Image.Image] = None  # frame `_prev_lab_np` was computed from (compared with `is`)
         self._prev_lab_tensor: Optional[torch.Tensor] = (
             rgb_tensor_to_lab(init_tensor, value_range="-1_1") if init_tensor is not None else None
         )
@@ -677,7 +685,7 @@ class ProgressiveAnchor:
         if cur_pil is not None:
             lab_np = rgb_to_lab(pil_to_rgb_u8(cur_pil))
             self._prev_lab_np = lab_np
-            self._prev_pil_id = id(cur_pil)
+            self._prev_pil = cur_pil
             if sync_anchor:
                 self._anc_lab_np = lab_np.copy()
 
@@ -735,7 +743,7 @@ class ProgressiveAnchor:
 
         prev_lab = (
             self._prev_lab_np
-            if (self._prev_lab_np is not None and self._prev_pil_id == id(prev_pil))
+            if (self._prev_lab_np is not None and self._prev_pil is prev_pil)
             else rgb_to_lab(pil_to_rgb_u8(prev_pil))
         )
         est_lab = rgb_to_lab(pil_to_rgb_u8(est_pil))
@@ -903,7 +911,7 @@ class ProgressiveAnchor:
         if prev_pil is None or cur_pil is None:
             raise ValueError("`prev_pil` and `cur_pil` (or `cur_tensor`) are required when detector='lab'.")
 
-        if self._prev_lab_np is not None and self._prev_pil_id == id(prev_pil):
+        if self._prev_lab_np is not None and self._prev_pil is prev_pil:
             prev_lab = self._prev_lab_np
         else:
             prev_lab = rgb_to_lab(pil_to_rgb_u8(prev_pil))
@@ -916,7 +924,7 @@ class ProgressiveAnchor:
                 self._anc_lab_np = prev_lab.copy()
         cur_lab = rgb_to_lab(pil_to_rgb_u8(cur_pil))
         self._prev_lab_np = cur_lab
-        self._prev_pil_id = id(cur_pil)
+        self._prev_pil = cur_pil
 
         diff_lab = cur_lab - prev_lab
         reset, _, _, med_vec = _check_global_reset_from_diff_np(
