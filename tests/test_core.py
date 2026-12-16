@@ -1066,6 +1066,117 @@ def test_cuda_gpu_parity_when_available():
     assert anc_g.z_anchor.device.type == "cuda" and anc_g.last_edit_frac > 0.0
 
 
+def test_masked_metrics_psnr_and_delta_e():
+    """Verify masked PSNR and DeltaE avoid squeeze/broadcast/threshold/sign/channel bugs."""
+    import math
+
+    def _expect_value_error(fn):
+        try:
+            fn()
+        except ValueError:
+            return
+        raise AssertionError("Expected ValueError")
+
+    # 1) Singleton spatial dimensions (H, 1, 3), (1, W, 3), (1, 1, 3) must not be squeezed away
+    a_col = np.zeros((4, 1, 3), dtype=np.uint8)
+    b_col = np.array([[[0, 0, 0]], [[100, 100, 100]], [[200, 50, 10]], [[40, 80, 120]]], dtype=np.uint8)
+    for m_id in (
+        np.array([[1], [0], [0], [0]], dtype=bool),
+        np.array([[[1.0]], [[0.0]], [[0.0]], [[0.0]]], dtype=np.float32),
+        np.array([[[1.0], [0.0], [0.0], [0.0]]], dtype=np.float32),
+        np.array([[[[1.0], [0.0], [0.0], [0.0]]]], dtype=np.float32),
+        np.array([[[[1.0]], [[0.0]], [[0.0]], [[0.0]]]], dtype=np.float32),
+    ):
+        assert psnr(a_col, b_col, m_id) == 60.0
+        assert delta_e_lab(a_col, b_col, m_id) == 0.0
+
+    m_px1 = np.array([[0], [1], [0], [0]], dtype=bool)
+    assert abs(psnr(a_col, b_col, m_px1) - psnr(a_col[1:2], b_col[1:2])) < 1e-6
+    assert abs(delta_e_lab(a_col, b_col, m_px1) - delta_e_lab(a_col[1:2], b_col[1:2])) < 1e-6
+
+    a_row = np.transpose(a_col, (1, 0, 2))
+    b_row = np.transpose(b_col, (1, 0, 2))
+    assert psnr(a_row, b_row, np.array([[1, 0, 0, 0]], dtype=bool)) == 60.0
+    assert delta_e_lab(a_row, b_row, np.array([[1, 0, 0, 0]], dtype=bool)) == 0.0
+    assert abs(psnr(a_row, b_row, np.array([[[0], [1], [0], [0]]], dtype=np.float32)) - psnr(a_row[:, 1:2], b_row[:, 1:2])) < 1e-6
+    assert abs(delta_e_lab(a_row, b_row, np.array([[[0], [1], [0], [0]]], dtype=np.float32)) - delta_e_lab(a_row[:, 1:2], b_row[:, 1:2])) < 1e-6
+    # Transposed singleton masks must be rejected rather than silently broadcast
+    _expect_value_error(lambda: psnr(a_row, b_row, np.array([[1], [0], [0], [0]], dtype=bool)))
+    _expect_value_error(lambda: delta_e_lab(a_row, b_row, np.array([[1], [0], [0], [0]], dtype=bool)))
+
+    a_1x1 = np.array([[[10, 20, 30]]], dtype=np.uint8)
+    b_1x1 = np.array([[[40, 50, 60]]], dtype=np.uint8)
+    for m_1x1 in (np.ones((1, 1), dtype=bool), np.ones((1, 1, 1), dtype=np.float32), np.ones((1, 1, 1, 1), dtype=np.float32)):
+        assert abs(psnr(a_1x1, b_1x1, m_1x1) - psnr(a_1x1, b_1x1)) < 1e-6
+        assert abs(delta_e_lab(a_1x1, b_1x1, m_1x1) - delta_e_lab(a_1x1, b_1x1)) < 1e-6
+
+    # 2) Soft fractional masks with total weight < 1.0 (consistent across PSNR and DeltaE, no spurious NaN)
+    u0 = np.zeros((4, 4, 3), dtype=np.uint8)
+    u1 = np.zeros((4, 4, 3), dtype=np.uint8)
+    u1[0, 0] = [10, 10, 10]
+    u1[0, 1] = [50, 50, 50]
+    for scale in (0.5, 0.2, 1e-4, 255.0, 1e-200, 1e200):
+        m_soft = np.zeros((4, 4), dtype=np.float64)
+        m_soft[0, 0] = 0.25 * scale
+        m_soft[0, 1] = 0.75 * scale
+        m_before = m_soft.copy()
+        expected_mse = 0.25 * (10.0 ** 2) + 0.75 * (50.0 ** 2)
+        expected_psnr = 10.0 * math.log10((255.0 ** 2) / expected_mse)
+        expected_de = 0.25 * delta_e_lab(u0[0:1, 0:1], u1[0:1, 0:1]) + 0.75 * delta_e_lab(u0[0:1, 1:2], u1[0:1, 1:2])
+        got_psnr = psnr(u0, u1, m_soft)
+        got_de = delta_e_lab(u0, u1, m_soft)
+        assert abs(got_psnr - expected_psnr) < 1e-6, f"scale={scale}: {got_psnr} vs {expected_psnr}"
+        assert abs(got_de - expected_de) < 1e-5, f"scale={scale}: {got_de} vs {expected_de}"
+        assert np.array_equal(m_soft, m_before), "mask array must not be mutated in place"
+
+    # uint8 {0, 255} binary and torch.Tensor masks match bool masks exactly
+    m_u8_255 = np.zeros((4, 4), dtype=np.uint8)
+    m_u8_255[0, :2] = 255
+    m_bool = m_u8_255 > 0
+    m_torch = torch.from_numpy(m_bool.astype(np.float32)).unsqueeze(0).unsqueeze(0)
+    assert abs(psnr(u0, u1, m_u8_255) - psnr(u0, u1, m_bool)) < 1e-6
+    assert abs(delta_e_lab(u0, u1, m_u8_255) - delta_e_lab(u0, u1, m_bool)) < 1e-6
+    assert abs(psnr(u0, u1, m_torch) - psnr(u0, u1, m_bool)) < 1e-6
+    assert abs(delta_e_lab(u0, u1, m_torch) - delta_e_lab(u0, u1, m_bool)) < 1e-6
+
+    # 3) Empty masks return NaN consistently
+    for m_zero in (
+        np.zeros((4, 4), dtype=bool),
+        np.zeros((4, 4, 1), dtype=np.float32),
+        np.zeros((4, 4), dtype=np.uint8),
+    ):
+        assert np.isnan(psnr(u0, u1, m_zero))
+        assert np.isnan(delta_e_lab(u0, u1, m_zero))
+
+    # 4) PSNR respects actual channel count on (H, W), (H, W, 1), and (H, W, 4) arrays
+    for shape in ((8, 8), (8, 8, 1), (8, 8, 4)):
+        g0 = np.full(shape, 100, dtype=np.uint8)
+        g1 = np.full(shape, 120, dtype=np.uint8)
+        assert abs(psnr(g0, g1, np.ones((8, 8), dtype=bool)) - psnr(g0, g1)) < 1e-6
+
+    # 5) Mismatched mask shapes, invalid mask values, and mismatched image shapes raise ValueError
+    u16_a = np.zeros((16, 16, 3), dtype=np.uint8)
+    u16_b = np.full((16, 16, 3), 20, dtype=np.uint8)
+    for bad_mask in (
+        np.ones((16, 1), dtype=bool),
+        np.ones((1, 16), dtype=bool),
+        np.ones((1, 1), dtype=bool),
+        np.ones((16,), dtype=bool),
+        np.array(1.0),
+        np.ones((8, 8), dtype=bool),
+        np.ones((16, 16, 3), dtype=bool),
+        np.full((16, 16), -1.0, dtype=np.float32),
+        np.where(np.arange(256).reshape(16, 16) == 0, -0.5, 1.0).astype(np.float32),
+        np.where(np.arange(256).reshape(16, 16) == 0, np.nan, 1.0).astype(np.float32),
+        np.where(np.arange(256).reshape(16, 16) == 0, np.inf, 1.0).astype(np.float32),
+    ):
+        _expect_value_error(lambda bm=bad_mask: psnr(u16_a, u16_b, bm))
+        _expect_value_error(lambda bm=bad_mask: delta_e_lab(u16_a, u16_b, bm))
+
+    _expect_value_error(lambda: psnr(u16_a, u16_b[:, :1, :]))
+    _expect_value_error(lambda: delta_e_lab(u16_a, u16_b[:, :1, :]))
+
+
 if __name__ == "__main__":
     test_debias_recovers_exact_uniform_bias_latent()
     test_debias_recovers_uniform_rgb_bias_vae_free()
@@ -1090,4 +1201,5 @@ if __name__ == "__main__":
     test_end_to_end_mock_revelio_sessions_2d_and_3d()
     test_cli_presets_baselines_metrics_and_edge_cases()
     test_cuda_gpu_parity_when_available()
+    test_masked_metrics_psnr_and_delta_e()
     print("ALL CORE TESTS PASSED!")
